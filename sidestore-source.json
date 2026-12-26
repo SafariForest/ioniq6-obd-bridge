@@ -9,6 +9,7 @@
       "developerName": "IONIQ 6 Custom",
       "subtitle": "Live read-only BCM lights & E-GMP BMS bridge for Gen5W",
       "localizedDescription": "Streams read-only UDS 0x22 exterior lamp and E-GMP BMS telemetry from a BLE ELM327 dongle to the IONIQ 6 Gen5W NEMESIS receiver over Wireless CarPlay.",
+      "iconURL": "https://raw.githubusercontent.com/SafariForest/ioniq6-obd-bridge/main/app-icon.png",
       "tintColor": "#C81E2B",
       "category": "utilities",
       "versions": [
