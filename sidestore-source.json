@@ -1,0 +1,34 @@
+{
+  "name": "IONIQ 6 OBD Bridge",
+  "identifier": "dev.ioniq6.obdbridge.source",
+  "subtitle": "Read-only E-GMP OBD-II & Live Exterior Lamp Bridge for Gen5W",
+  "apps": [
+    {
+      "name": "IONIQ 6 OBD Bridge",
+      "bundleIdentifier": "dev.ioniq6.obdbridge",
+      "developerName": "IONIQ 6 Custom",
+      "subtitle": "Live read-only BCM lights & E-GMP BMS bridge for Gen5W",
+      "localizedDescription": "Streams read-only UDS 0x22 exterior lamp and E-GMP BMS telemetry from a BLE ELM327 dongle to the IONIQ 6 Gen5W NEMESIS receiver over Wireless CarPlay.",
+      "tintColor": "#C81E2B",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "0.3.0",
+          "date": "2026-12-26T22:15:18Z",
+          "localizedDescription": "IONIQ 6 OBD Bridge v0.3.0 \u2014 real-time BCM lights, persistent WebSocket, ATST0C early BLE delivery, and background CoreBluetooth auto-wake.",
+          "downloadURL": "https://github.com/SafariForest/ioniq6-obd-bridge/releases/download/v0.3.0-3/Ioniq6OBDBridge.ipa",
+          "size": 305977,
+          "minOSVersion": "16.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSBluetoothAlwaysUsageDescription": "Connects to your BLE OBD-II adapter (read-only Service 0x22).",
+          "NSLocalNetworkUsageDescription": "Streams live OBD telemetry to the IONIQ 6 Gen5W head unit over Wireless CarPlay."
+        }
+      }
+    }
+  ],
+  "news": []
+}
