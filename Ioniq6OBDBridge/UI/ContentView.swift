@@ -1,251 +1,322 @@
 import SwiftUI
+import UIKit
 
+enum DuoRootTab: String, CaseIterable, Identifiable {
+    case showcase
+    case charge
+    case climate
+    case map
+    case obd
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .showcase: return "Car"
+        case .charge: return "Charge"
+        case .climate: return "Climate"
+        case .map: return "Map"
+        case .obd: return "OBD"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .showcase: return "car.side.fill"
+        case .charge: return "bolt.fill"
+        case .climate: return "fanblades.fill"
+        case .map: return "map.fill"
+        case .obd: return "cpu.fill"
+        }
+    }
+}
+
+private struct ToastMessage: Equatable {
+    let id = UUID()
+    let text: String
+    let isWarning: Bool
+}
+
+/// Root Design #7 iPhone Duo container hosting the synced ccNC wallpaper backdrop,
+/// the flagship interactive 360° Showcase + 4 Liquid Glass tabs, the floating right-edge
+/// vertical 5-tab Liquid Glass rail, and a non-intrusive status toast banner.
 @MainActor
 struct ContentView: View {
     @ObservedObject var coordinator: BridgeCoordinator
+    @ObservedObject var vehicleState: VehicleStateFusion
+    @ObservedObject var themeSync: HeadUnitThemeSync
     @ObservedObject var elm: ELM327Session
     @ObservedObject var hu: HeadUnitClient
+    @ObservedObject var blueLink: BlueLinkClient
+    @ObservedObject var chargingRecorder: ChargingCurveRecorder
+
+    @State private var activeTab: DuoRootTab = .showcase
+    @State private var toast: ToastMessage? = nil
+    @State private var toastDismissTask: Task<Void, Never>? = nil
+    @State private var isQuickSyncing: Bool = false
+
+    @Namespace private var railNS
 
     @MainActor
     init(coordinator: BridgeCoordinator) {
         self.coordinator = coordinator
+        self.vehicleState = coordinator.vehicleState
+        self.themeSync = coordinator.themeSync
         self.elm = coordinator.elm
         self.hu = coordinator.hu
+        self.blueLink = coordinator.blueLink
+        self.chargingRecorder = coordinator.chargingRecorder
+    }
+
+    private var accentColor: Color {
+        Color(hex: vehicleState.snapshot.theme.accentHex, fallback: DuoGlassPalette.iceCyan)
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    statusHeader
-                    numenYieldCard
-                    bmsCard
-                    lampsCard
-                    endpointCard
-                    rawHexCard
-                }
-                .padding()
+        ZStack {
+            // 1. Live synced ccNC Wallpaper / Bundled Nebula & Starfield backdrop
+            SyncedWallpaperView(
+                theme: vehicleState.snapshot.theme,
+                wallpaperData: themeSync.wallpaperData,
+                sharedStore: coordinator.sharedStore
+            )
+
+            // 2. Active tab content + floating right-edge 5-tab Liquid Glass rail
+            HStack(spacing: 0) {
+                activeTabContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                floatingRightGlassRail
+                    .padding(.trailing, 8)
+                    .padding(.vertical, 10)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("IONIQ 6 OBD Bridge v0.3")
-            .navigationBarTitleDisplayMode(.inline)
+
+            // 3. Non-intrusive top Liquid Glass toast banner
+            VStack {
+                if let toast {
+                    toastBanner(toast)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .padding(.top, 8)
+                        .padding(.horizontal, 18)
+                }
+                Spacer()
+            }
+            .animation(.spring(response: 0.38, dampingFraction: 0.85), value: toast)
         }
         .preferredColorScheme(.dark)
-    }
-
-    private var statusHeader: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                StatusPill(label: "OBD BLE", value: elm.state.rawValue, good: elm.state == .ready)
-                StatusPill(label: "Gen5W HU", value: hu.linkState.rawValue, good: hu.linkState == .connectedWS || hu.linkState == .connectedHTTP)
-            }
-            if !elm.activeLayout.isEmpty {
-                Text("\(elm.dongleName) · \(elm.activeLayout)" + (elm.rssiDbm.map { " · \($0) dBm" } ?? ""))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if !EGMPBMSDecoder.verifiedOnCar {
-                Label("BMS byte offsets pending on-car Raw Hex Logger verification (BCM lamps verified).", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.yellow)
+        .onChange(of: blueLink.lastCommandResult) { result in
+            if let result, !result.isEmpty {
+                showToast(result, isWarning: false)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
     }
 
-    private var numenYieldCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Coexistence & Mode").font(.headline)
-            Picker("Mode", selection: $coordinator.mode) {
-                ForEach(OperatingMode.allCases) { m in
-                    Text(m.title).tag(m)
-                }
-            }
-            .pickerStyle(.menu)
+    // MARK: - Active Tab Router
 
-            HStack(spacing: 10) {
-                Button {
-                    coordinator.toggleYieldForNumen()
-                } label: {
-                    Label(
-                        coordinator.mode == .passiveWait ? "Reclaim Dongle" : "Yield to Numen",
-                        systemImage: coordinator.mode == .passiveWait ? "bolt.horizontal.fill" : "pause.circle.fill"
-                    )
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(coordinator.mode == .passiveWait ? .green : .orange)
-
-                Button("Reconnect") {
-                    coordinator.reconnectBLE()
-                }
-                .buttonStyle(.bordered)
-            }
-
-            Toggle("Keep Screen Awake (OLED Dash Mode)", isOn: $coordinator.keepScreenAwake)
-                .font(.subheadline)
-            Toggle("Poll Brake Pedal Switch (7A0 22B008)", isOn: $coordinator.includeBrakeSwitch)
-                .font(.subheadline)
-        }
-        .padding()
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    private var bmsCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("E-GMP BMS (7E4/7EC)").font(.headline)
-                Spacer()
-                Text(coordinator.bms.socDisplayPct.map { String(format: "%.1f%%", $0) } ?? "--%")
-                    .font(.title3.monospacedDigit().bold())
-            }
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                MetricTile("Power", coordinator.bms.powerKw.map { String(format: "%.1f kW", $0) } ?? "--")
-                MetricTile("Pack V", coordinator.bms.packVoltageV.map { String(format: "%.1f V", $0) } ?? "--")
-                MetricTile("12V Aux", coordinator.aux12v.voltageV.map { String(format: "%.1f V", $0) } ?? "--")
-                MetricTile("BMS SOC", coordinator.bms.socBmsPct.map { String(format: "%.1f%%", $0) } ?? "--")
-                MetricTile("SOH", coordinator.bms.sohPct.map { String(format: "%.1f%%", $0) } ?? "--")
-                MetricTile("Cell Δ", coordinator.bms.cellVDeltaMv.map { "\($0) mV" } ?? "--")
-                MetricTile("Temp Min", coordinator.bms.tempMinC.map { String(format: "%.0f°C", $0) } ?? "--")
-                MetricTile("Temp Max", coordinator.bms.tempMaxC.map { String(format: "%.0f°C", $0) } ?? "--")
-                MetricTile("Inlet", coordinator.bms.tempInletC.map { String(format: "%.0f°C", $0) } ?? "--")
-            }
-        }
-        .padding()
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    private var lampsCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Exterior Lamps (770/778 Verified)").font(.headline)
-            HStack(spacing: 8) {
-                LampBadge("BRAKE", on: coordinator.lamps.brake == true, color: .red)
-                LampBadge("LEFT", on: coordinator.lamps.turnL == true, color: .orange)
-                LampBadge("RIGHT", on: coordinator.lamps.turnR == true, color: .orange)
-                LampBadge("LOW", on: coordinator.lamps.lowBeam == true, color: .cyan)
-                LampBadge("HIGH", on: coordinator.lamps.highBeam == true, color: .blue)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    private var endpointCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Gen5W Wireless CarPlay Link").font(.headline)
-            HStack {
-                TextField("Override HU IP (optional)", text: $hu.manualOverrideIP)
-                    .textFieldStyle(.roundedBorder)
-                    .keyboardType(.decimalPad)
-                Button("Ping") {
-                    coordinator.pingHeadUnit()
-                }
-                .buttonStyle(.bordered)
-            }
-            Text("Active: \(hu.endpointIP):8765 · TX \(hu.txCount) · Fail \(hu.txFailures)" + (hu.lastRTTMs.map { " · \($0) ms" } ?? ""))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-            if !coordinator.pingResult.isEmpty {
-                Text(coordinator.pingResult).font(.caption).foregroundStyle(.mint)
-            }
-        }
-        .padding()
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    private var rawHexCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Toggle("Raw Hex Logger", isOn: $coordinator.rawHexLogging)
-                    .font(.headline)
-                if !coordinator.hexLog.isEmpty {
-                    ShareLink(item: coordinator.exportedLogText()) {
-                        Image(systemName: "square.and.arrow.up")
+    @ViewBuilder
+    private var activeTabContent: some View {
+        switch activeTab {
+        case .showcase:
+            DuoShowcaseView(
+                coordinator: coordinator,
+                vehicleState: vehicleState,
+                blueLink: blueLink,
+                elm: elm,
+                onSelectTab: { tab in
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
+                        activeTab = tab
                     }
-                    Button("Clear") { coordinator.clearLog() }
-                        .font(.caption)
+                },
+                onToast: { msg, warn in
+                    showToast(msg, isWarning: warn)
+                }
+            )
+        case .charge:
+            ChargeTabView(
+                coordinator: coordinator,
+                vehicleState: vehicleState,
+                chargingRecorder: chargingRecorder,
+                blueLink: blueLink,
+                onToast: { msg, warn in
+                    showToast(msg, isWarning: warn)
+                }
+            )
+        case .climate:
+            ClimateTabView(
+                coordinator: coordinator,
+                vehicleState: vehicleState,
+                blueLink: blueLink,
+                onToast: { msg, warn in
+                    showToast(msg, isWarning: warn)
+                }
+            )
+        case .map:
+            MapSecurityTabView(
+                coordinator: coordinator,
+                vehicleState: vehicleState,
+                blueLink: blueLink,
+                onToast: { msg, warn in
+                    showToast(msg, isWarning: warn)
+                }
+            )
+        case .obd:
+            OBDSettingsTabView(
+                coordinator: coordinator,
+                elm: elm,
+                hu: hu,
+                themeSync: themeSync,
+                blueLink: blueLink,
+                onToast: { msg, warn in
+                    showToast(msg, isWarning: warn)
+                }
+            )
+        }
+    }
+
+    // MARK: - Floating Right-Edge Vertical 5-Tab Liquid Glass Rail
+
+    private var floatingRightGlassRail: some View {
+        VStack(spacing: 10) {
+            Spacer(minLength: 4)
+
+            // 5-Tab Glass Pill
+            VStack(spacing: 6) {
+                ForEach(DuoRootTab.allCases) { tab in
+                    let selected = (activeTab == tab)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
+                            activeTab = tab
+                        }
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 16, weight: selected ? .semibold : .light))
+                                .foregroundStyle(selected ? .white : .white.opacity(0.55))
+                            Text(tab.label)
+                                .font(.system(size: 8.5, weight: selected ? .semibold : .medium, design: .rounded))
+                                .foregroundStyle(selected ? .white : .white.opacity(0.45))
+                                .lineLimit(1)
+                        }
+                        .frame(width: 44, height: 46)
+                        .background(
+                            ZStack {
+                                if selected {
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [accentColor.opacity(0.38), DuoGlassPalette.velvetCrimson.opacity(0.28)],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .strokeBorder(accentColor.opacity(0.65), lineWidth: 0.9)
+                                        )
+                                        .matchedGeometryEffect(id: "rail_active_pill", in: railNS)
+                                }
+                            }
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            if coordinator.rawHexLogging || !coordinator.hexLog.isEmpty {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(coordinator.hexLog.suffix(60).enumerated()), id: \.offset) { _, line in
-                            Text(line)
-                                .font(.system(.caption2, design: .monospaced))
-                                .foregroundStyle(.green)
+            .padding(.vertical, 7)
+            .padding(.horizontal, 5)
+            .liquidGlassCard(cornerRadius: 24, tint: .white, tintOpacity: 0.065)
+
+            // Quick Sync / Yield Action Pill below the rail
+            VStack(spacing: 6) {
+                Button {
+                    triggerQuickSync()
+                } label: {
+                    Group {
+                        if isQuickSyncing {
+                            ProgressView().scaleEffect(0.7).tint(.white)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(accentColor)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(width: 36, height: 34)
                 }
-                .frame(height: 150)
-                .padding(8)
-                .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+                .buttonStyle(.plain)
+                .disabled(isQuickSyncing)
+
+                Divider()
+                    .frame(width: 24)
+                    .background(Color.white.opacity(0.14))
+
+                Button {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    coordinator.toggleYieldForNumen()
+                    let yielded = (coordinator.mode == .passiveWait)
+                    showToast(yielded ? "Yielded OBD to Numen" : "OBD Bridge Active", isWarning: false)
+                } label: {
+                    Image(systemName: coordinator.mode == .passiveWait ? "play.fill" : "pause.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(coordinator.mode == .passiveWait ? DuoGlassPalette.emerald : DuoGlassPalette.amber)
+                        .frame(width: 36, height: 34)
+                }
+                .buttonStyle(.plain)
             }
+            .padding(.vertical, 6)
+            .padding(.horizontal, 5)
+            .liquidGlassCard(cornerRadius: 20, tint: .white, tintOpacity: 0.055)
+
+            Spacer(minLength: 4)
         }
-        .padding()
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        .frame(width: 54)
     }
-}
 
-private struct StatusPill: View {
-    let label: String
-    let value: String
-    let good: Bool
+    // MARK: - Toast Banner & Quick Sync
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption2).foregroundStyle(.secondary)
-            HStack(spacing: 5) {
-                Circle().fill(good ? Color.green : Color.orange).frame(width: 8, height: 8)
-                Text(value).font(.caption.bold()).lineLimit(1)
+    private func toastBanner(_ item: ToastMessage) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: item.isWarning ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(item.isWarning ? DuoGlassPalette.amber : DuoGlassPalette.emerald)
+            Text(item.text)
+                .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .liquidGlassCard(
+            cornerRadius: 22,
+            tint: item.isWarning ? DuoGlassPalette.amber : DuoGlassPalette.emerald,
+            tintOpacity: 0.14,
+            highlightBorder: item.isWarning ? DuoGlassPalette.amber : DuoGlassPalette.emerald
+        )
+        .onTapGesture {
+            toastDismissTask?.cancel()
+            toast = nil
+        }
+    }
+
+    private func showToast(_ text: String, isWarning: Bool) {
+        toastDismissTask?.cancel()
+        toast = ToastMessage(text: text, isWarning: isWarning)
+        toastDismissTask = Task {
+            try? await Task.sleep(nanoseconds: 3_200_000_000)
+            guard !Task.isCancelled else { return }
+            toast = nil
+        }
+    }
+
+    private func triggerQuickSync() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        isQuickSyncing = true
+        Task {
+            defer { isQuickSyncing = false }
+            await coordinator.syncHeadUnitNow()
+            if blueLink.isSignedIn {
+                await coordinator.refreshBlueLinkStatus(forceRemote: false)
             }
+            showToast("Synced Head Unit & Telemetry", isWarning: false)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
-        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
-    }
-}
-
-private struct MetricTile: View {
-    let label: String
-    let value: String
-
-    init(_ label: String, _ value: String) {
-        self.label = label
-        self.value = value
-    }
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(label).font(.caption2).foregroundStyle(.secondary)
-            Text(value).font(.subheadline.monospacedDigit().bold())
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
-    }
-}
-
-private struct LampBadge: View {
-    let title: String
-    let on: Bool
-    let color: Color
-
-    init(_ title: String, on: Bool, color: Color) {
-        self.title = title
-        self.on = on
-        self.color = color
-    }
-
-    var body: some View {
-        Text(title)
-            .font(.caption2.bold())
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
-            .background(on ? color.opacity(0.85) : Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
-            .foregroundStyle(on ? Color.white : Color.secondary)
     }
 }

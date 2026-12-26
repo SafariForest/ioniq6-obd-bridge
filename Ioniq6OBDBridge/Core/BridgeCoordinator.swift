@@ -3,13 +3,23 @@ import Foundation
 import UIKit
 
 /// Coordinates tiered OBD polling (fast BCM lamps, 1-2s BMS, 20s cells), 12V battery protection,
-/// Numen 1-tap Yield, Raw Hex Logging, and streaming to `HeadUnitClient`.
+/// Numen 1-tap Yield, Raw Hex Logging, streaming to `HeadUnitClient`, ccNC theme/body sync,
+/// 800V charging curve recording, optional Hyundai BlueLink US cloud control, and fused
+/// `VehicleSnapshot` publishing for Design #7 UI and Clear-Glass Widgets.
 @MainActor
 public final class BridgeCoordinator: ObservableObject {
     public static let shared = BridgeCoordinator()
 
     public let elm = ELM327Session()
     public let hu = HeadUnitClient()
+    public let sharedStore: SharedVehicleStore
+    public let chargingRecorder: ChargingCurveRecorder
+    public let themeSync: HeadUnitThemeSync
+    public let blueLink: BlueLinkClient
+    public let vehicleState: VehicleStateFusion
+
+    /// Latest fused vehicle snapshot (convenience mirror of `vehicleState.snapshot`).
+    public var snapshot: VehicleSnapshot { vehicleState.snapshot }
 
     @Published public var mode: OperatingMode = .full {
         didSet { onModeChanged(mode) }
@@ -28,6 +38,7 @@ public final class BridgeCoordinator: ObservableObject {
     @Published public private(set) var cellsV: [Double] = []
     @Published public private(set) var hexLog: [String] = []
     @Published public private(set) var pingResult: String = ""
+    @Published public private(set) var currentPollingHz: Double?
 
     private var lampDecoder = BCMLampDecoder(lowFromHead: true)
     private var bmsDecoder = EGMPBMSDecoder()
@@ -50,6 +61,7 @@ public final class BridgeCoordinator: ObservableObject {
     private var turnJitterIdx = 0
     private static let turnJitterMs: [UInt64] = [0, 19, 7, 29, 13, 3, 23, 17, 31, 11]
     private var rawSnapshot: [String: String] = [:]
+    private var recentReplyTimestamps: [TimeInterval] = []
 
     private var cancellables = Set<AnyCancellable>()
     private var bgTaskId: UIBackgroundTaskIdentifier = .invalid
@@ -57,7 +69,16 @@ public final class BridgeCoordinator: ObservableObject {
     /// Auto-disconnect BLE after this many consecutive NO DATA / timeout responses (12V protection).
     private let maxConsecutiveFailuresForSleep = 10
 
-    public init() {
+    public init(
+        sharedStore: SharedVehicleStore = .shared,
+        blueLink: BlueLinkClient? = nil
+    ) {
+        self.sharedStore = sharedStore
+        self.chargingRecorder = ChargingCurveRecorder(store: sharedStore)
+        self.themeSync = HeadUnitThemeSync(store: sharedStore)
+        self.blueLink = blueLink ?? BlueLinkClient()
+        self.vehicleState = VehicleStateFusion(store: sharedStore)
+
         elm.onRawLog = { [weak self] line in
             guard let self else { return }
             Task { @MainActor in
@@ -81,13 +102,76 @@ public final class BridgeCoordinator: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] st in
                 guard let self else { return }
-                if st == .ready && self.mode != .passiveWait {
+                let dongleReady = (st == .ready)
+                if !dongleReady {
+                    self.recentReplyTimestamps.removeAll()
+                    self.currentPollingHz = nil
+                }
+                self.vehicleState.updateConnectivity(
+                    dongleConnected: dongleReady,
+                    bridgeConnected: self.isHeadUnitConnected,
+                    operatingMode: self.mode,
+                    pollingHz: self.currentPollingHz
+                )
+                if dongleReady && self.mode != .passiveWait {
                     self.consecutiveFailures = 0
                     self.hu.start()
                     if self.pollTask == nil {
                         self.startPollingLoop()
                     }
                 }
+            }
+            .store(in: &cancellables)
+
+        // Mirror Head-Unit connectivity & trigger immediate ccNC theme + /api/body sync upon connect.
+        hu.$linkState
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] linkState in
+                guard let self else { return }
+                let connected = (linkState == .connectedWS || linkState == .connectedHTTP)
+                self.vehicleState.updateConnectivity(
+                    dongleConnected: self.elm.state == .ready,
+                    bridgeConnected: connected,
+                    operatingMode: self.mode,
+                    pollingHz: self.currentPollingHz
+                )
+                if connected {
+                    Task { @MainActor in
+                        await self.themeSync.syncAllNow(host: self.hu.endpointIP, authToken: self.hu.authToken)
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
+        // Pipe HeadUnitThemeSync, ChargingCurveRecorder, and BlueLinkClient into VehicleStateFusion.
+        themeSync.$activeTheme
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] theme in
+                self?.vehicleState.updateTheme(theme)
+            }
+            .store(in: &cancellables)
+
+        themeSync.$bodyState
+            .compactMap { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] body in
+                self?.vehicleState.updateHeadUnitBody(body)
+            }
+            .store(in: &cancellables)
+
+        blueLink.$lastStatus
+            .compactMap { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] status in
+                self?.vehicleState.updateBlueLink(status)
+            }
+            .store(in: &cancellables)
+
+        chargingRecorder.$activeSession
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] session in
+                self?.vehicleState.updateChargingSession(session)
             }
             .store(in: &cancellables)
 
@@ -102,8 +186,41 @@ public final class BridgeCoordinator: ObservableObject {
         }
 
         hu.start()
+        themeSync.start(
+            hostProvider: { [weak self] in self?.hu.endpointIP ?? "192.168.0.1" },
+            authTokenProvider: { [weak self] in self?.hu.authToken ?? "" },
+            shouldPollProvider: { [weak self] in self?.isHeadUnitConnected ?? false }
+        )
         elm.connect()
         startPollingLoop()
+    }
+
+    private var isHeadUnitConnected: Bool {
+        hu.linkState == .connectedWS || hu.linkState == .connectedHTTP
+    }
+
+    /// Updates persisted battery preconditioning preference and notifies widgets.
+    public func setPreconditioningMode(_ newMode: PreconditioningMode) {
+        vehicleState.setPreconditioningMode(newMode)
+    }
+
+    /// Cycles battery preconditioning mode (`.smart -> .always -> .off -> .smart`) and returns the new value.
+    @discardableResult
+    public func cyclePreconditioningMode() -> PreconditioningMode {
+        let next = vehicleState.snapshot.preconditioningMode.next
+        vehicleState.setPreconditioningMode(next)
+        return next
+    }
+
+    /// Refreshes remote BlueLink vehicle status if signed in (silent no-op when OBD-only).
+    public func refreshBlueLinkStatus(forceRemote: Bool = false) async {
+        guard blueLink.isSignedIn else { return }
+        _ = try? await blueLink.fetchVehicleStatus(forceRemote: forceRemote)
+    }
+
+    /// Manually refreshes ccNC theme, wallpaper, and native `/api/body` mirror from the head unit.
+    public func syncHeadUnitNow() async {
+        await themeSync.syncAllNow(host: hu.endpointIP, authToken: hu.authToken)
     }
 
     /// Called by Shortcuts (`StartOBDBridgeIntent`) or background restore to ensure seamless streaming with screen locked.
@@ -179,6 +296,12 @@ public final class BridgeCoordinator: ObservableObject {
             elm.connect()
             startPollingLoop()
         }
+        vehicleState.updateConnectivity(
+            dongleConnected: elm.state == .ready && newMode != .passiveWait,
+            bridgeConnected: isHeadUnitConnected,
+            operatingMode: newMode,
+            pollingHz: currentPollingHz
+        )
     }
 
     private func startPollingLoop() {
@@ -242,6 +365,16 @@ public final class BridgeCoordinator: ObservableObject {
         bmsFastSeq += 1
         bms = bmsDecoder.bms
         aux12v = bmsDecoder.aux12v
+        chargingRecorder.ingest(bms: bms)
+        vehicleState.updateFromOBD(
+            bms: bms,
+            aux12v: aux12v,
+            lamps: lamps,
+            cellsV: cellsV.isEmpty ? nil : cellsV,
+            pollingHz: currentPollingHz,
+            dongleConnected: elm.state == .ready,
+            operatingMode: mode
+        )
         emitTelemetry(sendBMS: true, sendLamps: false, sendCells: false)
     }
 
@@ -259,6 +392,7 @@ public final class BridgeCoordinator: ObservableObject {
         guard anyOK else { return }
         cellsSeq += 1
         cellsV = bmsDecoder.combinedCellsV
+        vehicleState.updateCells(cellsV)
         emitTelemetry(sendBMS: false, sendLamps: false, sendCells: true)
     }
 
@@ -310,6 +444,7 @@ public final class BridgeCoordinator: ObservableObject {
         guard lampDecoder.apply(did: did, payload: data) else { return }
         let newState = lampDecoder.state
         let now = Date()
+        recordOBDReplyTimestamp(now: now)
         if (newState.turnL ?? false) || (newState.turnR ?? false) || (newState.hazards ?? false) {
             lastTurnOrBrakeActive = now
         }
@@ -317,10 +452,25 @@ public final class BridgeCoordinator: ObservableObject {
         let heartbeatDue = now.timeIntervalSince(lastLampEmit) >= 0.40
         lampsSeq += 1
         lamps = newState
+        vehicleState.updateLamps(newState, pollingHz: currentPollingHz, at: now)
         if stateChanged || heartbeatDue {
             lastEmittedLamps = newState
             lastLampEmit = now
             emitTelemetry(sendBMS: false, sendLamps: true, sendCells: false)
+        }
+    }
+
+    private func recordOBDReplyTimestamp(now: Date) {
+        let t = now.timeIntervalSince1970
+        recentReplyTimestamps.append(t)
+        let cutoff = t - 2.0
+        while let first = recentReplyTimestamps.first, first < cutoff {
+            recentReplyTimestamps.removeFirst()
+        }
+        if recentReplyTimestamps.count >= 2, let first = recentReplyTimestamps.first {
+            let span = max(0.25, t - first)
+            let hz = Double(recentReplyTimestamps.count - 1) / span
+            currentPollingHz = (hz * 10.0).rounded() / 10.0
         }
     }
 
@@ -394,7 +544,7 @@ public final class BridgeCoordinator: ObservableObject {
                 dongleName: elm.dongleName.isEmpty ? nil : elm.dongleName,
                 dongleLayout: elm.activeLayout.isEmpty ? nil : elm.activeLayout,
                 rssiDbm: elm.rssiDbm,
-                pollingHz: nil,
+                pollingHz: currentPollingHz,
                 errorsTotal: errorsTotal,
                 nrcBusyCount: nrcBusyCount,
                 isotpRetries: isotpRetries,

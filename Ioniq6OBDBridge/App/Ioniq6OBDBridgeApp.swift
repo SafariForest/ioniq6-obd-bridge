@@ -45,6 +45,25 @@ struct OBDBridgeShortcuts: AppShortcutsProvider {
                 "Connect \(.applicationName)"
             ]
         )
+        AppShortcut(
+            intent: YieldToNumenIntent(),
+            phrases: [
+                "Yield \(.applicationName) to Numen",
+                "Pause \(.applicationName)"
+            ]
+        )
+        AppShortcut(
+            intent: ToggleLockIntent(),
+            phrases: [
+                "Toggle IONIQ 6 locks in \(.applicationName)"
+            ]
+        )
+        AppShortcut(
+            intent: ToggleClimateIntent(),
+            phrases: [
+                "Toggle IONIQ 6 climate in \(.applicationName)"
+            ]
+        )
     }
 }
 

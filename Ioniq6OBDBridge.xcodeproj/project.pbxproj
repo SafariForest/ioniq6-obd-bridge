@@ -17,6 +17,14 @@
 		B10000000000000000000008 /* ELM327Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* ELM327Session.swift */; };
 		B10000000000000000000009 /* PIDDecoders.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* PIDDecoders.swift */; };
 		B1000000000000000000000A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000A /* ContentView.swift */; };
+		B1000000000000000000000B /* VehicleSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000B /* VehicleSnapshot.swift */; };
+		B1000000000000000000000C /* ChargingCurveRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000C /* ChargingCurveRecorder.swift */; };
+		B1000000000000000000000D /* SharedVehicleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000D /* SharedVehicleStore.swift */; };
+		B1000000000000000000000E /* VehicleStateFusion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* VehicleStateFusion.swift */; };
+		B1000000000000000000000F /* HeadUnitThemeSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000F /* HeadUnitThemeSync.swift */; };
+		B10000000000000000000010 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000010 /* KeychainStore.swift */; };
+		B10000000000000000000011 /* BlueLinkClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* BlueLinkClient.swift */; };
+		B10000000000000000000012 /* VehicleControlIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* VehicleControlIntents.swift */; };
 		B10000000000000000000020 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000020 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -31,6 +39,14 @@
 		A10000000000000000000008 /* ELM327Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ELM327Session.swift; path = "OBD/ELM327Session.swift"; sourceTree = "<group>"; };
 		A10000000000000000000009 /* PIDDecoders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PIDDecoders.swift; path = "OBD/PIDDecoders.swift"; sourceTree = "<group>"; };
 		A1000000000000000000000A /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ContentView.swift; path = "UI/ContentView.swift"; sourceTree = "<group>"; };
+		A1000000000000000000000B /* VehicleSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleSnapshot.swift; path = "Core/VehicleSnapshot.swift"; sourceTree = "<group>"; };
+		A1000000000000000000000C /* ChargingCurveRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChargingCurveRecorder.swift; path = "Core/ChargingCurveRecorder.swift"; sourceTree = "<group>"; };
+		A1000000000000000000000D /* SharedVehicleStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SharedVehicleStore.swift; path = "Core/SharedVehicleStore.swift"; sourceTree = "<group>"; };
+		A1000000000000000000000E /* VehicleStateFusion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleStateFusion.swift; path = "Core/VehicleStateFusion.swift"; sourceTree = "<group>"; };
+		A1000000000000000000000F /* HeadUnitThemeSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HeadUnitThemeSync.swift; path = "Network/HeadUnitThemeSync.swift"; sourceTree = "<group>"; };
+		A10000000000000000000010 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KeychainStore.swift; path = "Cloud/KeychainStore.swift"; sourceTree = "<group>"; };
+		A10000000000000000000011 /* BlueLinkClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BlueLinkClient.swift; path = "Cloud/BlueLinkClient.swift"; sourceTree = "<group>"; };
+		A10000000000000000000012 /* VehicleControlIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleControlIntents.swift; path = "App/VehicleControlIntents.swift"; sourceTree = "<group>"; };
 		A10000000000000000000020 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A10000000000000000000021 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000000000000000000099 /* Ioniq6OBDBridge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ioniq6OBDBridge.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -68,6 +84,14 @@
 				A10000000000000000000008 /* ELM327Session.swift */,
 				A10000000000000000000009 /* PIDDecoders.swift */,
 				A1000000000000000000000A /* ContentView.swift */,
+				A1000000000000000000000B /* VehicleSnapshot.swift */,
+				A1000000000000000000000C /* ChargingCurveRecorder.swift */,
+				A1000000000000000000000D /* SharedVehicleStore.swift */,
+				A1000000000000000000000E /* VehicleStateFusion.swift */,
+				A1000000000000000000000F /* HeadUnitThemeSync.swift */,
+				A10000000000000000000010 /* KeychainStore.swift */,
+				A10000000000000000000011 /* BlueLinkClient.swift */,
+				A10000000000000000000012 /* VehicleControlIntents.swift */,
 				A10000000000000000000020 /* Assets.xcassets */,
 				A10000000000000000000021 /* Info.plist */,
 			);
@@ -161,6 +185,14 @@
 				B10000000000000000000008 /* ELM327Session.swift in Sources */,
 				B10000000000000000000009 /* PIDDecoders.swift in Sources */,
 				B1000000000000000000000A /* ContentView.swift in Sources */,
+				B1000000000000000000000B /* VehicleSnapshot.swift in Sources */,
+				B1000000000000000000000C /* ChargingCurveRecorder.swift in Sources */,
+				B1000000000000000000000D /* SharedVehicleStore.swift in Sources */,
+				B1000000000000000000000E /* VehicleStateFusion.swift in Sources */,
+				B1000000000000000000000F /* HeadUnitThemeSync.swift in Sources */,
+				B10000000000000000000010 /* KeychainStore.swift in Sources */,
+				B10000000000000000000011 /* BlueLinkClient.swift in Sources */,
+				B10000000000000000000012 /* VehicleControlIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

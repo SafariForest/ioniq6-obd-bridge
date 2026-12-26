@@ -10,8 +10,11 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MACCATALYST: NO
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "0.4.0"
+    CURRENT_PROJECT_VERSION: "1"
 
 targets:
   Ioniq6OBDBridge:
@@ -19,14 +22,58 @@ targets:
     platform: iOS
     sources:
       - path: Ioniq6OBDBridge
-    info:
-      path: Ioniq6OBDBridge/Info.plist
+        excludes:
+          - "Info.plist"
+          - "Resources"
+          - "Resources/**"
+      - path: Ioniq6OBDBridge/Resources/CarHome
+        type: folder
+        buildPhase: resources
+      - path: Ioniq6OBDBridge/Resources/Wallpapers
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: Ioniq6Widgets
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.ioniq6.obdbridge
         INFOPLIST_FILE: Ioniq6OBDBridge/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
         ENABLE_PREVIEWS: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+
+  Ioniq6Widgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Ioniq6Widgets
+        excludes:
+          - "Info.plist"
+      - path: Ioniq6OBDBridge/Core/VehicleSnapshot.swift
+      - path: Ioniq6OBDBridge/Core/SharedVehicleStore.swift
+      - path: Ioniq6OBDBridge/Core/TelemetryModels.swift
+      - path: Ioniq6OBDBridge/Core/ChargingCurveRecorder.swift
+      - path: Ioniq6OBDBridge/Cloud/KeychainStore.swift
+      - path: Ioniq6OBDBridge/Cloud/BlueLinkClient.swift
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: AppIntents.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ioniq6.obdbridge.widgets
+        INFOPLIST_FILE: Ioniq6Widgets/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+        ENABLE_PREVIEWS: YES
 
   Ioniq6OBDBridgeTests:
     type: bundle.unit-test
@@ -39,3 +86,14 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.ioniq6.obdbridge.tests
         GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Ioniq6OBDBridge:
+    build:
+      targets:
+        Ioniq6OBDBridge: all
+        Ioniq6Widgets: all
+        Ioniq6OBDBridgeTests: [test]
+    test:
+      targets:
+        - Ioniq6OBDBridgeTests

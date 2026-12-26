@@ -26,14 +26,20 @@ jobs:
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "tag=v${VERSION}-${BUILD}" >> "$GITHUB_OUTPUT"
 
+      - name: Generate Xcode Project with XcodeGen
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+
       - name: Build Unsigned Release arm64 IPA
         run: |
           rm -rf build-ipa Payload Ioniq6OBDBridge.ipa
           xcodebuild \
             -project Ioniq6OBDBridge.xcodeproj \
-            -target Ioniq6OBDBridge \
+            -scheme Ioniq6OBDBridge \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             ARCHS=arm64 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -41,6 +47,9 @@ jobs:
             CONFIGURATION_BUILD_DIR="$PWD/build-ipa"
           mkdir -p Payload
           cp -R "build-ipa/Ioniq6OBDBridge.app" Payload/
+          echo "Verifying embedded WidgetKit extension and 48-frame 360 car assets..."
+          test -d "Payload/Ioniq6OBDBridge.app/PlugIns/Ioniq6Widgets.appex"
+          test -f "Payload/Ioniq6OBDBridge.app/CarHome/frames/car_off_18.webp"
           zip -qry Ioniq6OBDBridge.ipa Payload
           ls -lh Ioniq6OBDBridge.ipa
 
@@ -54,7 +63,7 @@ jobs:
           git push origin ":refs/tags/$TAG" 2>/dev/null || true
           gh release create "$TAG" Ioniq6OBDBridge.ipa \
             --title "IONIQ 6 OBD Bridge v${VERSION}" \
-            --notes "Automated unsigned arm64 IPA build for SideStore / AltStore / iLoader."
+            --notes "Automated unsigned arm64 IPA build for SideStore / AltStore / iLoader — Design #7 iPhone Duo Showcase, 360° spinning Velvet Satin IONIQ 6, Clear-Glass Full-Color Widgets, ccNC Wallpaper Sync, and BlueLink US + OBD-II Bridge."
 
       - name: Update SideStore Source JSON
         env:
@@ -75,7 +84,7 @@ jobs:
           entry = {
               "version": version,
               "date": now_iso,
-              "localizedDescription": f"IONIQ 6 OBD Bridge v{version} — real-time BCM lights, persistent WebSocket, ATST0C early BLE delivery, and background CoreBluetooth auto-wake.",
+              "localizedDescription": f"IONIQ 6 OBD Bridge v{version} — Design #7 iPhone Duo Showcase, 360° spinning Velvet Satin IONIQ 6, Clear-Glass Full-Color Widgets, ccNC Wallpaper Sync, and BlueLink US + OBD-II Bridge.",
               "downloadURL": dl_url,
               "size": ipa_size,
               "minOSVersion": "16.0"
@@ -94,14 +103,14 @@ jobs:
           source = {
               "name": "IONIQ 6 OBD Bridge",
               "identifier": "dev.ioniq6.obdbridge.source",
-              "subtitle": "Read-only E-GMP OBD-II & Live Exterior Lamp Bridge for Gen5W",
+              "subtitle": "Design #7 iPhone Duo Showcase, Clear-Glass Widgets & E-GMP OBD-II Bridge",
               "apps": [
                   {
                       "name": "IONIQ 6 OBD Bridge",
                       "bundleIdentifier": "dev.ioniq6.obdbridge",
                       "developerName": "IONIQ 6 Custom",
-                      "subtitle": "Live read-only BCM lights & E-GMP BMS bridge for Gen5W",
-                      "localizedDescription": "Streams read-only UDS 0x22 exterior lamp and E-GMP BMS telemetry from a BLE ELM327 dongle to the IONIQ 6 Gen5W NEMESIS receiver over Wireless CarPlay.",
+                      "subtitle": "Design #7 Showcase, Clear-Glass Widgets & Live E-GMP Bridge",
+                      "localizedDescription": "Design #7 iPhone Duo Showcase with a 360° spinning Velvet Satin IONIQ 6, Clear-Glass Full-Color Widgets, ccNC Wallpaper Sync, Hyundai BlueLink US remote controls, and read-only UDS 0x22 OBD-II Bridge for Gen5W.",
                       "iconURL": f"https://raw.githubusercontent.com/{repo}/main/app-icon.png",
                       "tintColor": "#C81E2B",
                       "category": "utilities",
@@ -110,7 +119,8 @@ jobs:
                           "entitlements": [],
                           "privacy": {
                               "NSBluetoothAlwaysUsageDescription": "Connects to your BLE OBD-II adapter (read-only Service 0x22).",
-                              "NSLocalNetworkUsageDescription": "Streams live OBD telemetry to the IONIQ 6 Gen5W head unit over Wireless CarPlay."
+                              "NSFaceIDUsageDescription": "Verifies your identity before sending sensitive remote commands to your IONIQ 6 via Hyundai BlueLink.",
+                              "NSLocalNetworkUsageDescription": "Streams live OBD telemetry and syncs ccNC themes with the IONIQ 6 Gen5W head unit over Wireless CarPlay."
                           }
                       }
                   }
