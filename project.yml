@@ -1,0 +1,41 @@
+name: Ioniq6OBDBridge
+options:
+  bundleIdPrefix: dev.ioniq6
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "15.0"
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  Ioniq6OBDBridge:
+    type: application
+    platform: iOS
+    sources:
+      - path: Ioniq6OBDBridge
+    info:
+      path: Ioniq6OBDBridge/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ioniq6.obdbridge
+        INFOPLIST_FILE: Ioniq6OBDBridge/Info.plist
+        ENABLE_PREVIEWS: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  Ioniq6OBDBridgeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: Ioniq6OBDBridge
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ioniq6.obdbridge.tests
+        GENERATE_INFOPLIST_FILE: YES

@@ -1,0 +1,128 @@
+name: Build Unsigned IPA & SideStore Source
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'sidestore-source.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read Version Metadata
+        id: meta
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Ioniq6OBDBridge/Info.plist)
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Ioniq6OBDBridge/Info.plist)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}-${BUILD}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Unsigned Release arm64 IPA
+        run: |
+          rm -rf build-ipa Payload Ioniq6OBDBridge.ipa
+          xcodebuild \
+            -project Ioniq6OBDBridge.xcodeproj \
+            -target Ioniq6OBDBridge \
+            -configuration Release \
+            -sdk iphoneos \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CONFIGURATION_BUILD_DIR="$PWD/build-ipa"
+          mkdir -p Payload
+          cp -R "build-ipa/Ioniq6OBDBridge.app" Payload/
+          zip -qry Ioniq6OBDBridge.ipa Payload
+          ls -lh Ioniq6OBDBridge.ipa
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          git push origin ":refs/tags/$TAG" 2>/dev/null || true
+          gh release create "$TAG" Ioniq6OBDBridge.ipa \
+            --title "IONIQ 6 OBD Bridge v${VERSION}" \
+            --notes "Automated unsigned arm64 IPA build for SideStore / AltStore / iLoader."
+
+      - name: Update SideStore Source JSON
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os
+
+          ipa_size = os.path.getsize("Ioniq6OBDBridge.ipa")
+          version = os.environ["VERSION"]
+          tag = os.environ["TAG"]
+          repo = os.environ["REPO"]
+          now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          dl_url = f"https://github.com/{repo}/releases/download/{tag}/Ioniq6OBDBridge.ipa"
+
+          entry = {
+              "version": version,
+              "date": now_iso,
+              "localizedDescription": f"IONIQ 6 OBD Bridge v{version} — real-time BCM lights, persistent WebSocket, ATST0C early BLE delivery, and background CoreBluetooth auto-wake.",
+              "downloadURL": dl_url,
+              "size": ipa_size,
+              "minOSVersion": "16.0"
+          }
+
+          src_path = "sidestore-source.json"
+          versions = []
+          if os.path.exists(src_path):
+              try:
+                  old = json.load(open(src_path, "r", encoding="utf-8"))
+                  versions = [v for v in old.get("apps", [{}])[0].get("versions", []) if v.get("version") != version]
+              except Exception:
+                  versions = []
+          versions.insert(0, entry)
+
+          source = {
+              "name": "IONIQ 6 OBD Bridge",
+              "identifier": "dev.ioniq6.obdbridge.source",
+              "subtitle": "Read-only E-GMP OBD-II & Live Exterior Lamp Bridge for Gen5W",
+              "apps": [
+                  {
+                      "name": "IONIQ 6 OBD Bridge",
+                      "bundleIdentifier": "dev.ioniq6.obdbridge",
+                      "developerName": "IONIQ 6 Custom",
+                      "subtitle": "Live read-only BCM lights & E-GMP BMS bridge for Gen5W",
+                      "localizedDescription": "Streams read-only UDS 0x22 exterior lamp and E-GMP BMS telemetry from a BLE ELM327 dongle to the IONIQ 6 Gen5W NEMESIS receiver over Wireless CarPlay.",
+                      "tintColor": "#C81E2B",
+                      "category": "utilities",
+                      "versions": versions[:10],
+                      "appPermissions": {
+                          "entitlements": [],
+                          "privacy": {
+                              "NSBluetoothAlwaysUsageDescription": "Connects to your BLE OBD-II adapter (read-only Service 0x22).",
+                              "NSLocalNetworkUsageDescription": "Streams live OBD telemetry to the IONIQ 6 Gen5W head unit over Wireless CarPlay."
+                          }
+                      }
+                  }
+              ],
+              "news": []
+          }
+          with open(src_path, "w", encoding="utf-8") as fh:
+              json.dump(source, fh, indent=2)
+              fh.write("\n")
+          print("Wrote sidestore-source.json ->", dl_url, "size=", ipa_size)
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sidestore-source.json
+          git diff --cached --quiet || (git commit -m "chore: update sidestore-source.json for ${TAG}" && git push origin HEAD:main)

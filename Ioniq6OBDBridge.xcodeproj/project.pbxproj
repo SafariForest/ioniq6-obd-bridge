@@ -1,0 +1,283 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B10000000000000000000001 /* Ioniq6OBDBridgeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000001 /* Ioniq6OBDBridgeApp.swift */; };
+		B10000000000000000000002 /* BridgeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* BridgeCoordinator.swift */; };
+		B10000000000000000000003 /* ISOTPReassembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000003 /* ISOTPReassembler.swift */; };
+		B10000000000000000000004 /* TelemetryModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* TelemetryModels.swift */; };
+		B10000000000000000000005 /* UDSGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000005 /* UDSGuard.swift */; };
+		B10000000000000000000006 /* HeadUnitClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* HeadUnitClient.swift */; };
+		B10000000000000000000007 /* BLEGATTProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* BLEGATTProfiles.swift */; };
+		B10000000000000000000008 /* ELM327Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* ELM327Session.swift */; };
+		B10000000000000000000009 /* PIDDecoders.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* PIDDecoders.swift */; };
+		B1000000000000000000000A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000A /* ContentView.swift */; };
+		B10000000000000000000020 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000020 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000001 /* Ioniq6OBDBridgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Ioniq6OBDBridgeApp.swift; path = "App/Ioniq6OBDBridgeApp.swift"; sourceTree = "<group>"; };
+		A10000000000000000000002 /* BridgeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BridgeCoordinator.swift; path = "Core/BridgeCoordinator.swift"; sourceTree = "<group>"; };
+		A10000000000000000000003 /* ISOTPReassembler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ISOTPReassembler.swift; path = "Core/ISOTPReassembler.swift"; sourceTree = "<group>"; };
+		A10000000000000000000004 /* TelemetryModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TelemetryModels.swift; path = "Core/TelemetryModels.swift"; sourceTree = "<group>"; };
+		A10000000000000000000005 /* UDSGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = UDSGuard.swift; path = "Core/UDSGuard.swift"; sourceTree = "<group>"; };
+		A10000000000000000000006 /* HeadUnitClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HeadUnitClient.swift; path = "Network/HeadUnitClient.swift"; sourceTree = "<group>"; };
+		A10000000000000000000007 /* BLEGATTProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BLEGATTProfiles.swift; path = "OBD/BLEGATTProfiles.swift"; sourceTree = "<group>"; };
+		A10000000000000000000008 /* ELM327Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ELM327Session.swift; path = "OBD/ELM327Session.swift"; sourceTree = "<group>"; };
+		A10000000000000000000009 /* PIDDecoders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PIDDecoders.swift; path = "OBD/PIDDecoders.swift"; sourceTree = "<group>"; };
+		A1000000000000000000000A /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ContentView.swift; path = "UI/ContentView.swift"; sourceTree = "<group>"; };
+		A10000000000000000000020 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A10000000000000000000021 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A10000000000000000000099 /* Ioniq6OBDBridge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ioniq6OBDBridge.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C10000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		D10000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				D10000000000000000000002 /* Ioniq6OBDBridge */,
+				D10000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D10000000000000000000002 /* Ioniq6OBDBridge */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000001 /* Ioniq6OBDBridgeApp.swift */,
+				A10000000000000000000002 /* BridgeCoordinator.swift */,
+				A10000000000000000000003 /* ISOTPReassembler.swift */,
+				A10000000000000000000004 /* TelemetryModels.swift */,
+				A10000000000000000000005 /* UDSGuard.swift */,
+				A10000000000000000000006 /* HeadUnitClient.swift */,
+				A10000000000000000000007 /* BLEGATTProfiles.swift */,
+				A10000000000000000000008 /* ELM327Session.swift */,
+				A10000000000000000000009 /* PIDDecoders.swift */,
+				A1000000000000000000000A /* ContentView.swift */,
+				A10000000000000000000020 /* Assets.xcassets */,
+				A10000000000000000000021 /* Info.plist */,
+			);
+			path = Ioniq6OBDBridge;
+			sourceTree = "<group>";
+		};
+		D10000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000099 /* Ioniq6OBDBridge.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		E10000000000000000000001 /* Ioniq6OBDBridge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F10000000000000000000002 /* Build configuration list for PBXNativeTarget "Ioniq6OBDBridge" */;
+			buildPhases = (
+				C10000000000000000000002 /* Sources */,
+				C10000000000000000000001 /* Frameworks */,
+				C10000000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Ioniq6OBDBridge;
+			productName = Ioniq6OBDBridge;
+			productReference = A10000000000000000000099 /* Ioniq6OBDBridge.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		E10000000000000000000099 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					E10000000000000000000001 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = F10000000000000000000001 /* Build configuration list for PBXProject "Ioniq6OBDBridge" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = D10000000000000000000001;
+			productRefGroup = D10000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E10000000000000000000001 /* Ioniq6OBDBridge */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C10000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000000000000000000020 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C10000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000000000000000000001 /* Ioniq6OBDBridgeApp.swift in Sources */,
+				B10000000000000000000002 /* BridgeCoordinator.swift in Sources */,
+				B10000000000000000000003 /* ISOTPReassembler.swift in Sources */,
+				B10000000000000000000004 /* TelemetryModels.swift in Sources */,
+				B10000000000000000000005 /* UDSGuard.swift in Sources */,
+				B10000000000000000000006 /* HeadUnitClient.swift in Sources */,
+				B10000000000000000000007 /* BLEGATTProfiles.swift in Sources */,
+				B10000000000000000000008 /* ELM327Session.swift in Sources */,
+				B10000000000000000000009 /* PIDDecoders.swift in Sources */,
+				B1000000000000000000000A /* ContentView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		F20000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F20000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		F20000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Ioniq6OBDBridge/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ioniq6.obdbridge;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		F20000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Ioniq6OBDBridge/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ioniq6.obdbridge;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F10000000000000000000001 /* Build configuration list for PBXProject "Ioniq6OBDBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F20000000000000000000001 /* Debug */,
+				F20000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F10000000000000000000002 /* Build configuration list for PBXNativeTarget "Ioniq6OBDBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F20000000000000000000003 /* Debug */,
+				F20000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = E10000000000000000000099 /* Project object */;
+}
