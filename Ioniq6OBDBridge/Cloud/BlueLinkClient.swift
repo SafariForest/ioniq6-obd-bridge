@@ -266,7 +266,7 @@ public enum BlueLinkError: Error, LocalizedError, Equatable, Sendable {
 /// continue working seamlessly with zero network requests or errors.
 @MainActor
 public final class BlueLinkClient: ObservableObject {
-    public static let defaultBaseURL = URL(string: "https://api.telematics.hyundaiusa.com")!
+    nonisolated public static let defaultBaseURL = URL(string: "https://api.telematics.hyundaiusa.com")!
 
     private enum KeychainKeys {
         static let credentials = "bluelink.us.credentials"

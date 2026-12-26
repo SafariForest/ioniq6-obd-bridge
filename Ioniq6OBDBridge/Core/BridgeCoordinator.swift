@@ -160,7 +160,7 @@ public final class BridgeCoordinator: ObservableObject {
             }
             .store(in: &cancellables)
 
-        blueLink.$lastStatus
+        self.blueLink.$lastStatus
             .compactMap { $0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] status in
