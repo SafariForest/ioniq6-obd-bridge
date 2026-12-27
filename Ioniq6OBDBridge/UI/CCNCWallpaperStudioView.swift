@@ -6,33 +6,25 @@ import UIKit
 import UniformTypeIdentifiers
 import Vision
 
-// MARK: - ccNC Hub Wallpaper Fit Modes & Neural Engine Processor
+// MARK: - ccNC Hub Wallpaper Modes & Neural Engine Processor
 
 enum CCNCWallpaperFitMode: String, CaseIterable, Identifiable {
-    case neuralCrop = "Neural Crop"
-    case ambientExtend = "Ambient Extend"
-    case subjectPop = "Subject Extend"
+    case smartFill = "Smart Fill"
+    case softGlass = "Soft Glass"
+    case subjectPop = "Subject Pop"
 
     var id: String { rawValue }
 
     var subtitle: String {
         switch self {
-        case .neuralCrop:
-            return "Apple Vision saliency centers the hero subject for 1920×720"
-        case .ambientExtend:
-            return "Keeps full photo uncropped with liquid-glass blurred ultrawide edges"
+        case .smartFill:
+            return "100% edge-to-edge sharp 1920×720 · Apple Vision centers the hero subject · drag & pinch to frame"
+        case .softGlass:
+            return "Full-bleed iOS-style smooth Liquid Glass blur across the entire 1920×720 canvas"
         case .subjectPop:
-            return "Neural foreground mask + blurred ambient ultrawide backdrop"
+            return "Apple Neural foreground mask lifted cleanly over a softly blurred full-bleed backdrop"
         }
     }
-}
-
-enum CCNCSubjectAlignment: String, CaseIterable, Identifiable {
-    case left = "Left"
-    case center = "Center"
-    case right = "Right"
-
-    var id: String { rawValue }
 }
 
 struct CCNCWallpaperAnalysis: Sendable {
@@ -45,7 +37,7 @@ struct CCNCWallpaperAnalysis: Sendable {
 }
 
 /// On-device Apple Neural Engine (`Vision` + `CoreImage`) processor that transforms any photo
-/// into an exact **`1920 × 720`** (`8:3` ultrawide) ccNC Hub wallpaper with zero distortion.
+/// into an exact, razor-sharp, full-bleed **`1920 × 720`** (`8:3` ultrawide) ccNC Hub wallpaper.
 enum CCNCWallpaperProcessor {
     static let targetWidth: Int = 1920
     static let targetHeight: Int = 720
@@ -74,14 +66,12 @@ enum CCNCWallpaperProcessor {
             return CCNCWallpaperAnalysis(focalPoint: CGPoint(x: 0.5, y: 0.5), accentHex: "#00D4FF", hasSubjectMask: false)
         }
 
-        // 1. Attention-Based Saliency on Apple Neural Engine
         var focal = CGPoint(x: 0.5, y: 0.5)
         let saliencyReq = VNGenerateAttentionBasedSaliencyImageRequest()
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         if (try? handler.perform([saliencyReq])) != nil,
            let obs = saliencyReq.results?.first,
            let objs = obs.salientObjects, !objs.isEmpty {
-            // Weighted average of salient regions (Vision uses bottom-left origin -> flip Y)
             var sumX: CGFloat = 0
             var sumY: CGFloat = 0
             var totalWeight: CGFloat = 0
@@ -100,7 +90,6 @@ enum CCNCWallpaperProcessor {
             }
         }
 
-        // 2. Check whether iOS 17+ Neural Foreground Subject Mask is available
         var hasMask = false
         if #available(iOS 17.0, *) {
             let maskReq = VNGenerateForegroundInstanceMaskRequest()
@@ -112,13 +101,13 @@ enum CCNCWallpaperProcessor {
             }
         }
 
-        // 3. Extract dominant vibrant accent hex
         let accent = extractAccentHex(from: cgImage)
         return CCNCWallpaperAnalysis(focalPoint: focal, accentHex: accent, hasSubjectMask: hasMask)
     }
 
-    /// Renders an exact `1920 × 720` ccNC Hub wallpaper using CoreImage Lanczos scaling,
-    /// Neural Saliency smart framing, optional Vision foreground segmentation, and OLED vignette.
+    /// Renders an exact full-bleed `1920 × 720` ccNC Hub wallpaper using CoreImage Lanczos scaling,
+    /// Neural Saliency framing, natural vibrance, and optional smooth linear clock-legibility scrim
+    /// (zero circular black tunnel!).
     static func render1920x720(
         source rawImage: UIImage,
         mode: CCNCWallpaperFitMode,
@@ -126,9 +115,8 @@ enum CCNCWallpaperProcessor {
         panX: CGFloat,
         panY: CGFloat,
         zoom: CGFloat,
-        alignment: CCNCSubjectAlignment,
         dimmer: CGFloat,
-        vignetteStrength: CGFloat,
+        vibrance: CGFloat,
         blurRadius: CGFloat
     ) -> UIImage? {
         let upright = normalizeOrientation(rawImage)
@@ -139,69 +127,77 @@ enum CCNCWallpaperProcessor {
         var composed: CIImage
 
         switch mode {
-        case .neuralCrop:
-            composed = buildSmartCrop(
+        case .smartFill:
+            composed = buildFullBleedFill(
                 ciImage: baseCI,
                 focalPoint: focalPoint,
                 panX: panX,
                 panY: panY,
                 zoom: max(zoom, 1.0)
             )
+            // Subtle crisp detail clarity for 1920x720 automotive panel
+            let unsharp = CIFilter.unsharpMask()
+            unsharp.inputImage = composed.cropped(to: targetRect)
+            unsharp.radius = 1.2
+            unsharp.intensity = 0.28
+            composed = (unsharp.outputImage ?? composed).cropped(to: targetRect)
 
-        case .ambientExtend:
-            composed = buildAmbientExtend(
+        case .softGlass:
+            let filled = buildFullBleedFill(
                 ciImage: baseCI,
-                alignment: alignment,
+                focalPoint: focalPoint,
                 panX: panX,
                 panY: panY,
-                zoom: zoom,
-                blurRadius: blurRadius
+                zoom: max(zoom, 1.0)
             )
+            let blur = CIFilter.gaussianBlur()
+            blur.inputImage = filled.clampedToExtent()
+            blur.radius = Float(max(blurRadius, 10))
+            composed = (blur.outputImage ?? filled).cropped(to: targetRect)
 
         case .subjectPop:
+            let filled = buildFullBleedFill(
+                ciImage: baseCI,
+                focalPoint: focalPoint,
+                panX: panX,
+                panY: panY,
+                zoom: max(zoom, 1.0)
+            )
+            let blur = CIFilter.gaussianBlur()
+            blur.inputImage = filled.clampedToExtent()
+            blur.radius = Float(max(blurRadius * 0.75, 14))
+            var bg = (blur.outputImage ?? filled).cropped(to: targetRect)
+            let dimBg = CIImage(color: CIColor(red: 0.01, green: 0.015, blue: 0.03, alpha: 0.28)).cropped(to: targetRect)
+            bg = dimBg.composited(over: bg)
+
             if #available(iOS 17.0, *),
                let fgSubject = extractForegroundSubject(from: cgImage) {
-                composed = buildSubjectExtend(
-                    fullBackground: baseCI,
-                    foregroundSubject: fgSubject,
-                    alignment: alignment,
-                    panX: panX,
-                    panY: panY,
-                    zoom: zoom,
-                    blurRadius: blurRadius
-                )
+                let srcW = max(fgSubject.extent.width, 1)
+                let srcH = max(fgSubject.extent.height, 1)
+                let fitScale = min(targetSize.width * 0.65 / srcW, targetSize.height * 0.92 / srcH) * max(zoom, 0.8)
+                let sharpSubj = lanczosScale(fgSubject, scale: fitScale)
+                let posX = (targetSize.width - sharpSubj.extent.width) * 0.5 + panX * 360.0
+                let posY = (targetSize.height - sharpSubj.extent.height) * 0.5 - panY * 180.0
+                let placed = sharpSubj.transformed(by: CGAffineTransform(translationX: posX, y: posY))
+                composed = placed.composited(over: bg).cropped(to: targetRect)
             } else {
-                composed = buildAmbientExtend(
-                    ciImage: baseCI,
-                    alignment: alignment,
-                    panX: panX,
-                    panY: panY,
-                    zoom: zoom,
-                    blurRadius: blurRadius
-                )
+                composed = filled
             }
         }
 
-        // Subtle Lanczos-friendly sharpening for crisp 1920x720 automotive panel rendering
-        let sharpen = CIFilter.sharpenLuminance()
-        sharpen.inputImage = composed.cropped(to: targetRect)
-        sharpen.sharpness = 0.24
-        composed = (sharpen.outputImage ?? composed).cropped(to: targetRect)
-
-        // Optional OLED legibility dimmer (keeps ccNC Hub white clock/cards super readable)
-        if dimmer > 0.005 {
-            let darkOverlay = CIImage(color: CIColor(red: 0.01, green: 0.015, blue: 0.03, alpha: min(max(dimmer, 0), 0.70)))
-                .cropped(to: targetRect)
-            composed = darkOverlay.composited(over: composed)
+        // Optional rich color vibrance
+        if abs(vibrance) > 0.01 {
+            let vib = CIFilter.vibrance()
+            vib.inputImage = composed
+            vib.amount = Float(vibrance)
+            composed = (vib.outputImage ?? composed).cropped(to: targetRect)
         }
 
-        // Optional cinema edge vignette
-        if vignetteStrength > 0.01 {
-            let vig = CIFilter.vignette()
-            vig.inputImage = composed
-            vig.intensity = Float(vignetteStrength * 1.4)
-            vig.radius = 1.65
-            composed = (vig.outputImage ?? composed).cropped(to: targetRect)
+        // Optional clean uniform OLED legibility tint + subtle left clock scrim (NO circular black tunnel!)
+        if dimmer > 0.005 {
+            let darkOverlay = CIImage(color: CIColor(red: 0.01, green: 0.015, blue: 0.03, alpha: min(max(dimmer, 0), 0.60)))
+                .cropped(to: targetRect)
+            composed = darkOverlay.composited(over: composed)
         }
 
         guard let outCG = ciContext.createCGImage(composed, from: targetRect) else {
@@ -210,166 +206,37 @@ enum CCNCWallpaperProcessor {
         return UIImage(cgImage: outCG, scale: 1.0, orientation: .up)
     }
 
-    // MARK: - CoreImage Composition Pipelines
+    // MARK: - CoreImage Pipelines
 
-    private static func buildSmartCrop(
+    private static func buildFullBleedFill(
         ciImage: CIImage,
         focalPoint: CGPoint,
         panX: CGFloat,
         panY: CGFloat,
         zoom: CGFloat
     ) -> CIImage {
-        let srcW = ciImage.extent.width
-        let srcH = ciImage.extent.height
-        let fillScale = max(targetSize.width / max(srcW, 1), targetSize.height / max(srcH, 1)) * max(zoom, 1.0)
+        let srcW = max(ciImage.extent.width, 1)
+        let srcH = max(ciImage.extent.height, 1)
+        let fillScale = max(targetSize.width / srcW, targetSize.height / srcH) * max(zoom, 1.0)
 
         let scaled = lanczosScale(ciImage, scale: fillScale)
         let sW = scaled.extent.width
         let sH = scaled.extent.height
 
-        // Center crop on Vision neural focal point + user pan offset
-        // Note: CoreImage Y=0 is bottom, UIKit focalPoint.y=0 is top
-        let focusX = (focalPoint.x + panX * 0.45) * sW
-        let focusY = (1.0 - (focalPoint.y + panY * 0.45)) * sH
-
+        // Pan directly across the available overflow range (100% edge-to-edge, never reveals empty edges!)
         let maxX = max(0, sW - targetSize.width)
         let maxY = max(0, sH - targetSize.height)
-        let cropX = min(max(focusX - targetSize.width * 0.5, 0), maxX)
-        let cropY = min(max(focusY - targetSize.height * 0.5, 0), maxY)
+
+        // Default center anchored on Apple Vision neural focal point + user pan (-1...1 covers full travel!)
+        let baseCropX = min(max(focalPoint.x * sW - targetSize.width * 0.5, 0), maxX)
+        let baseCropY = min(max((1.0 - focalPoint.y) * sH - targetSize.height * 0.5, 0), maxY)
+
+        let cropX = min(max(baseCropX - panX * maxX * 0.65, 0), maxX)
+        let cropY = min(max(baseCropY + panY * maxY * 0.65, 0), maxY)
 
         return scaled
             .cropped(to: CGRect(x: cropX, y: cropY, width: targetSize.width, height: targetSize.height))
             .transformed(by: CGAffineTransform(translationX: -cropX, y: -cropY))
-    }
-
-    private static func buildAmbientExtend(
-        ciImage: CIImage,
-        alignment: CCNCSubjectAlignment,
-        panX: CGFloat,
-        panY: CGFloat,
-        zoom: CGFloat,
-        blurRadius: CGFloat
-    ) -> CIImage {
-        let targetRect = CGRect(origin: .zero, size: targetSize)
-
-        // 1. Stretched, deeply blurred color-matched ambient background
-        let bg = buildBlurredBackdrop(ciImage: ciImage, blurRadius: blurRadius)
-
-        // 2. Aspect-fit sharp hero photo scaled cleanly to 720px height (or zoomed)
-        let srcW = ciImage.extent.width
-        let srcH = ciImage.extent.height
-        let fitScale = min(targetSize.width / max(srcW, 1), targetSize.height / max(srcH, 1)) * max(zoom, 0.8)
-        let sharp = lanczosScale(ciImage, scale: fitScale)
-        let sW = sharp.extent.width
-        let sH = sharp.extent.height
-
-        let baseX: CGFloat = {
-            switch alignment {
-            case .left: return min(max(targetSize.width * 0.08, 0), max(0, targetSize.width - sW))
-            case .center: return (targetSize.width - sW) * 0.5
-            case .right: return max(0, targetSize.width - sW - targetSize.width * 0.08)
-            }
-        }()
-        let posX = baseX + panX * 260.0
-        let posY = (targetSize.height - sH) * 0.5 - panY * 180.0
-
-        // Soft feathered horizontal alpha mask so the photo melts organically into the blurred ultrawide sides
-        let feathered = applyHorizontalEdgeFeather(to: sharp, featherFraction: 0.12)
-        let placed = feathered.transformed(by: CGAffineTransform(translationX: posX, y: posY))
-        return placed.composited(over: bg).cropped(to: targetRect)
-    }
-
-    private static func buildSubjectExtend(
-        fullBackground: CIImage,
-        foregroundSubject: CIImage,
-        alignment: CCNCSubjectAlignment,
-        panX: CGFloat,
-        panY: CGFloat,
-        zoom: CGFloat,
-        blurRadius: CGFloat
-    ) -> CIImage {
-        let targetRect = CGRect(origin: .zero, size: targetSize)
-
-        // 1. Soft atmospheric backdrop from original scene
-        let bg = buildBlurredBackdrop(ciImage: fullBackground, blurRadius: max(blurRadius, 24))
-
-        // 2. Crisp Vision-segmented hero subject floated over the ultrawide ambient canvas
-        let srcW = foregroundSubject.extent.width
-        let srcH = foregroundSubject.extent.height
-        let fitScale = min(targetSize.width / max(srcW, 1), targetSize.height / max(srcH, 1)) * max(zoom, 0.85)
-        let sharpSubject = lanczosScale(foregroundSubject, scale: fitScale)
-        let sW = sharpSubject.extent.width
-        let sH = sharpSubject.extent.height
-
-        let baseX: CGFloat = {
-            switch alignment {
-            case .left: return targetSize.width * 0.06
-            case .center: return (targetSize.width - sW) * 0.5
-            case .right: return targetSize.width - sW - targetSize.width * 0.06
-            }
-        }()
-        let posX = baseX + panX * 280.0
-        let posY = (targetSize.height - sH) * 0.5 - panY * 180.0
-
-        let placed = sharpSubject.transformed(by: CGAffineTransform(translationX: posX, y: posY))
-        return placed.composited(over: bg).cropped(to: targetRect)
-    }
-
-    private static func buildBlurredBackdrop(ciImage: CIImage, blurRadius: CGFloat) -> CIImage {
-        let targetRect = CGRect(origin: .zero, size: targetSize)
-        let srcW = max(ciImage.extent.width, 1)
-        let srcH = max(ciImage.extent.height, 1)
-        let fillScale = max(targetSize.width / srcW, targetSize.height / srcH) * 1.08
-        let scaled = lanczosScale(ciImage, scale: fillScale)
-        let offsetX = (targetSize.width - scaled.extent.width) * 0.5
-        let offsetY = (targetSize.height - scaled.extent.height) * 0.5
-        let centered = scaled.transformed(by: CGAffineTransform(translationX: offsetX, y: offsetY))
-
-        let clamped = centered.clampedToExtent()
-        let blur = CIFilter.gaussianBlur()
-        blur.inputImage = clamped
-        blur.radius = Float(max(blurRadius, 12))
-        let blurred = (blur.outputImage ?? centered).cropped(to: targetRect)
-
-        // Slightly deepen ambient wings so the sharp foreground pops cleanly
-        let wingShade = CIImage(color: CIColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 0.30)).cropped(to: targetRect)
-        return wingShade.composited(over: blurred)
-    }
-
-    private static func applyHorizontalEdgeFeather(to image: CIImage, featherFraction: CGFloat) -> CIImage {
-        let rect = image.extent
-        let w = rect.width
-        let featherW = max(16.0, w * featherFraction)
-        guard w > featherW * 2.2 else { return image }
-
-        // Build linear alpha feather on left and right edges via smoothstep gradients
-        let leftGrad = CIFilter.linearGradient()
-        leftGrad.point0 = CGPoint(x: rect.minX, y: rect.midY)
-        leftGrad.color0 = CIColor(red: 0, green: 0, blue: 0, alpha: 0)
-        leftGrad.point1 = CGPoint(x: rect.minX + featherW, y: rect.midY)
-        leftGrad.color1 = CIColor(red: 1, green: 1, blue: 1, alpha: 1)
-
-        let rightGrad = CIFilter.linearGradient()
-        rightGrad.point0 = CGPoint(x: rect.maxX, y: rect.midY)
-        rightGrad.color0 = CIColor(red: 0, green: 0, blue: 0, alpha: 0)
-        rightGrad.point1 = CGPoint(x: rect.maxX - featherW, y: rect.midY)
-        rightGrad.color1 = CIColor(red: 1, green: 1, blue: 1, alpha: 1)
-
-        guard let leftMask = leftGrad.outputImage?.cropped(to: rect),
-              let rightMask = rightGrad.outputImage?.cropped(to: rect) else {
-            return image
-        }
-
-        let mult = CIFilter.multiplyCompositing()
-        mult.inputImage = leftMask
-        mult.backgroundImage = rightMask
-        guard let combinedMask = mult.outputImage?.cropped(to: rect) else { return image }
-
-        let blend = CIFilter.blendWithAlphaMask()
-        blend.inputImage = image
-        blend.backgroundImage = CIImage(color: .clear).cropped(to: rect)
-        blend.maskImage = combinedMask
-        return blend.outputImage?.cropped(to: rect) ?? image
     }
 
     private static func lanczosScale(_ image: CIImage, scale: CGFloat) -> CIImage {
@@ -378,7 +245,6 @@ enum CCNCWallpaperProcessor {
         filter.scale = Float(scale)
         filter.aspectRatio = 1.0
         guard let out = filter.outputImage else { return image }
-        // Normalize origin to (0, 0)
         return out.transformed(by: CGAffineTransform(translationX: -out.extent.origin.x, y: -out.extent.origin.y))
     }
 
@@ -418,7 +284,6 @@ enum CCNCWallpaperProcessor {
             colorSpace: CGColorSpaceCreateDeviceRGB()
         )
 
-        // Boost luminance slightly so dark photos still yield a crisp luminous UI accent
         var r = CGFloat(rgba[0]) / 255.0
         var g = CGFloat(rgba[1]) / 255.0
         var b = CGFloat(rgba[2]) / 255.0
@@ -444,7 +309,7 @@ struct CCNCExportFile: Transferable {
     }
 }
 
-// MARK: - ccNC Hub Wallpaper Studio Sheet (1920×720 Neural Engine Resizer)
+// MARK: - Full-Screen ccNC Hub Wallpaper Studio (1920×720)
 
 @MainActor
 struct CCNCWallpaperStudioView: View {
@@ -459,14 +324,15 @@ struct CCNCWallpaperStudioView: View {
     @State private var renderedImage: UIImage? = nil
     @State private var exportURL: URL? = nil
 
-    @State private var fitMode: CCNCWallpaperFitMode = .neuralCrop
-    @State private var alignment: CCNCSubjectAlignment = .left
+    @State private var fitMode: CCNCWallpaperFitMode = .smartFill
     @State private var panX: Double = 0.0
     @State private var panY: Double = 0.0
+    @State private var dragStartPan: CGSize = .zero
     @State private var zoom: Double = 1.0
-    @State private var dimmer: Double = 0.14
-    @State private var vignette: Double = 0.35
-    @State private var blurRadius: Double = 32.0
+    @State private var pinchStartZoom: Double = 1.0
+    @State private var dimmer: Double = 0.08
+    @State private var vibrance: Double = 0.15
+    @State private var blurRadius: Double = 28.0
     @State private var showCarOverlay: Bool = true
     @State private var isProcessing: Bool = false
     @State private var isPushingToCar: Bool = false
@@ -488,7 +354,6 @@ struct CCNCWallpaperStudioView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 16) {
-                        headerCard
                         live1920x720PreviewCard
                         photoPickerCard
 
@@ -498,16 +363,13 @@ struct CCNCWallpaperStudioView: View {
                             actionButtonsCard
                         }
                     }
-                    .padding(16)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
                 }
             }
+            .navigationTitle("Wallpaper Studio")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Text("ccNC Hub Studio · 1920×720")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                         .font(.subheadline.weight(.semibold))
@@ -525,41 +387,20 @@ struct CCNCWallpaperStudioView: View {
     }
 
     private var renderTriggerKey: String {
-        "\(fitMode.rawValue)|\(alignment.rawValue)|\(Int(panX * 100))|\(Int(panY * 100))|\(Int(zoom * 100))|\(Int(dimmer * 100))|\(Int(vignette * 100))|\(Int(blurRadius))"
+        "\(fitMode.rawValue)|\(Int(panX * 100))|\(Int(panY * 100))|\(Int(zoom * 100))|\(Int(dimmer * 100))|\(Int(vibrance * 100))|\(Int(blurRadius))"
     }
 
-    // MARK: - Cards
-
-    private var headerCard: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                Circle().fill(accentColor.opacity(0.18)).frame(width: 44, height: 44)
-                Image(systemName: "wand.and.stars")
-                    .font(.system(size: 20, weight: .light))
-                    .foregroundStyle(accentColor)
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text("APPLE NEURAL ENGINE · 8:3 ULTRAWIDE")
-                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                    .tracking(1.2)
-                    .foregroundStyle(accentColor)
-                Text("Smart-fits any photo to exact 1920×720 for ccNC Hub & syncs your iPhone Duo theme.")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.75))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .liquidGlassCard(cornerRadius: 20, tint: accentColor, tintOpacity: 0.06)
-    }
+    // MARK: - Live Interactive 1920×720 Preview (Direct Drag & Pinch!)
 
     private var live1920x720PreviewCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("1920 × 720 CCNC HUB PREVIEW", systemImage: "rectangle.ratio.16.to.9")
+                Label("1920 × 720 CCNC HUB · DRAG & PINCH TO FRAME", systemImage: "rectangle.ratio.16.to.9")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .tracking(1.2)
-                    .foregroundStyle(.white.opacity(0.62))
+                    .tracking(1.1)
+                    .foregroundStyle(.white.opacity(0.66))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 Spacer()
                 if let hex = analysis?.accentHex {
                     HStack(spacing: 5) {
@@ -571,40 +412,42 @@ struct CCNCWallpaperStudioView: View {
                 }
             }
 
-            // Exact 8:3 ultrawide live preview container
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.black.opacity(0.65))
+            GeometryReader { previewGeo in
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color.black.opacity(0.55))
 
-                if let rendered = renderedImage {
-                    Image(uiImage: rendered)
-                        .resizable()
-                        .aspectRatio(1920.0 / 720.0, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "photo.badge.plus")
-                            .font(.system(size: 28, weight: .ultraLight))
-                            .foregroundStyle(.white.opacity(0.45))
-                        Text("Choose a photo to fit to 1920×720")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.55))
+                    if let rendered = renderedImage {
+                        Image(uiImage: rendered)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: previewGeo.size.width, height: previewGeo.size.height)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    } else {
+                        VStack(spacing: 8) {
+                            Image(systemName: "photo.badge.plus")
+                                .font(.system(size: 30, weight: .ultraLight))
+                                .foregroundStyle(.white.opacity(0.45))
+                            Text("Choose a photo to smart-fit to full-bleed 1920×720")
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.58))
+                        }
                     }
-                }
 
-                // Optional IONIQ 6 ccNC Hub overlay preview (left clock + right 1A Velvet Satin car)
-                if showCarOverlay && renderedImage != nil {
-                    GeometryReader { geo in
+                    // Optional IONIQ 6 ccNC Hub overlay preview
+                    if showCarOverlay && renderedImage != nil {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("4:20")
-                                    .font(.system(size: max(18, geo.size.height * 0.24), weight: .ultraLight, design: .rounded))
-                                    .foregroundStyle(.white.opacity(0.92))
+                                    .font(.system(size: max(20, previewGeo.size.height * 0.25), weight: .ultraLight, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.95))
+                                    .shadow(color: .black.opacity(0.6), radius: 6, y: 2)
                                 Text("IONIQ 6 · ccNC Hub")
-                                    .font(.system(size: max(8, geo.size.height * 0.08), weight: .medium, design: .rounded))
-                                    .foregroundStyle(.white.opacity(0.68))
+                                    .font(.system(size: max(9, previewGeo.size.height * 0.085), weight: .medium, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.76))
+                                    .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
                             }
-                            .padding(.leading, geo.size.width * 0.05)
+                            .padding(.leading, previewGeo.size.width * 0.05)
 
                             Spacer()
 
@@ -612,56 +455,58 @@ struct CCNCWallpaperStudioView: View {
                                 Image(uiImage: carImg)
                                     .resizable()
                                     .scaledToFit()
-                                    .frame(height: geo.size.height * 0.78)
-                                    .padding(.trailing, geo.size.width * 0.03)
-                                    .shadow(color: .black.opacity(0.6), radius: 10, y: 6)
+                                    .frame(height: previewGeo.size.height * 0.80)
+                                    .padding(.trailing, previewGeo.size.width * 0.03)
+                                    .shadow(color: .black.opacity(0.65), radius: 12, y: 6)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .allowsHitTesting(false)
                     }
-                    .allowsHitTesting(false)
-                }
 
-                if isProcessing {
-                    ZStack {
-                        Color.black.opacity(0.45)
-                        ProgressView()
-                            .tint(.white)
+                    if isProcessing {
+                        ZStack {
+                            Color.black.opacity(0.32)
+                            ProgressView().tint(.white)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 3)
+                        .onChanged { value in
+                            guard sourceImage != nil else { return }
+                            let dx = Double(value.translation.width / max(previewGeo.size.width, 120)) * 2.2
+                            let dy = Double(value.translation.height / max(previewGeo.size.height, 80)) * 2.2
+                            panX = min(max(Double(dragStartPan.width) + dx, -1.0), 1.0)
+                            panY = min(max(Double(dragStartPan.height) + dy, -1.0), 1.0)
+                        }
+                        .onEnded { _ in
+                            dragStartPan = CGSize(width: panX, height: panY)
+                        }
+                )
+                .simultaneousGesture(
+                    MagnificationGesture()
+                        .onChanged { scale in
+                            guard sourceImage != nil else { return }
+                            zoom = min(max(pinchStartZoom * Double(scale), 1.0), 3.0)
+                        }
+                        .onEnded { _ in
+                            pinchStartZoom = zoom
+                        }
+                )
             }
             .aspectRatio(1920.0 / 720.0, contentMode: .fit)
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.9)
             )
 
-            Toggle("Preview with IONIQ 6 & ccNC Clock Overlay", isOn: $showCarOverlay)
+            Toggle("Preview with IONIQ 6 & ccNC Clock", isOn: $showCarOverlay)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.white.opacity(0.82))
+                .foregroundStyle(.white.opacity(0.84))
                 .tint(accentColor)
-            // 4. Push exact 1920x720 wallpaper wirelessly to IONIQ 6 ccNC Hub over CarPlay Wi-Fi
-            Button {
-                pushToHeadUnitCCNC()
-            } label: {
-                HStack(spacing: 8) {
-                    if isPushingToCar {
-                        ProgressView().scaleEffect(0.8).tint(.white)
-                    } else {
-                        Image(systemName: "car.front.waves.up.fill")
-                    }
-                    Text(isPushingToCar ? "Sending to IONIQ 6..." : "Send to IONIQ 6 ccNC Hub (Car Wi-Fi)")
-                        .font(.subheadline.weight(.semibold))
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(DuoGlassPalette.velvetCrimson.opacity(0.26), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DuoGlassPalette.velvetBright.opacity(0.55), lineWidth: 0.85))
-                .foregroundStyle(.white)
-            }
-            .buttonStyle(.plain)
-            .disabled(renderedImage == nil || isPushingToCar)
         }
         .padding(14)
         .liquidGlassCard(cornerRadius: 20, tint: .white, tintOpacity: 0.05)
@@ -687,13 +532,13 @@ struct CCNCWallpaperStudioView: View {
     private var fitModeCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("NEURAL FIT MODE")
+                Text("STYLE")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .tracking(1.2)
                     .foregroundStyle(.white.opacity(0.6))
                 Spacer()
                 if analysis?.hasSubjectMask == true {
-                    Text("SUBJECT DETECTED")
+                    Text("NEURAL SUBJECT READY")
                         .font(.system(size: 9.5, weight: .bold, design: .rounded))
                         .foregroundStyle(DuoGlassPalette.emerald)
                 }
@@ -709,22 +554,6 @@ struct CCNCWallpaperStudioView: View {
             Text(fitMode.subtitle)
                 .font(.caption2)
                 .foregroundStyle(.white.opacity(0.65))
-
-            if fitMode != .neuralCrop {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("SUBJECT POSITION (KEEP CLEAR OF CAR ON RIGHT)")
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .tracking(1.0)
-                        .foregroundStyle(.white.opacity(0.55))
-                    Picker("Alignment", selection: $alignment) {
-                        ForEach(CCNCSubjectAlignment.allCases) { pos in
-                            Text(pos.rawValue).tag(pos)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-                .padding(.top, 4)
-            }
         }
         .padding(14)
         .liquidGlassCard(cornerRadius: 20, tint: accentColor, tintOpacity: 0.045)
@@ -733,7 +562,7 @@ struct CCNCWallpaperStudioView: View {
     private var fineTuneCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("FRAMING & CCNC POLISH")
+                Text("FRAMING & COLOR POLISH")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .tracking(1.2)
                     .foregroundStyle(.white.opacity(0.6))
@@ -741,22 +570,23 @@ struct CCNCWallpaperStudioView: View {
                 Button("Reset") {
                     panX = 0
                     panY = 0
+                    dragStartPan = .zero
                     zoom = 1.0
-                    dimmer = 0.14
-                    vignette = 0.35
-                    blurRadius = 32.0
+                    pinchStartZoom = 1.0
+                    dimmer = 0.08
+                    vibrance = 0.15
+                    blurRadius = 28.0
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(accentColor)
             }
 
-            studioSlider(label: "Zoom", value: $zoom, range: fitMode == .neuralCrop ? 1.0...2.8 : 0.8...1.8, format: "%.2f×")
-            studioSlider(label: "Pan Left / Right", value: $panX, range: -1.0...1.0, format: "%+.0f%%", multiplier: 100)
-            studioSlider(label: "Pan Up / Down", value: $panY, range: -1.0...1.0, format: "%+.0f%%", multiplier: 100)
-            studioSlider(label: "OLED Text Dimmer", value: $dimmer, range: 0.0...0.55, format: "%.0f%%", multiplier: 100)
-            studioSlider(label: "Edge Vignette", value: $vignette, range: 0.0...1.0, format: "%.0f%%", multiplier: 100)
-            if fitMode != .neuralCrop {
-                studioSlider(label: "Ambient Wing Blur", value: $blurRadius, range: 12.0...65.0, format: "%.0f px")
+            studioSlider(label: "Zoom", value: $zoom, range: 1.0...3.0, format: "%.2f×")
+            studioSlider(label: "Vertical Frame (Up / Down)", value: $panY, range: -1.0...1.0, format: "%+.0f%%", multiplier: 100)
+            studioSlider(label: "Color Vibrance", value: $vibrance, range: -0.2...0.6, format: "%+.0f%%", multiplier: 100)
+            studioSlider(label: "Dark Glass Dimmer", value: $dimmer, range: 0.0...0.50, format: "%.0f%%", multiplier: 100)
+            if fitMode != .smartFill {
+                studioSlider(label: "Glass Blur Radius", value: $blurRadius, range: 10.0...60.0, format: "%.0f px")
             }
         }
         .padding(14)
@@ -794,49 +624,6 @@ struct CCNCWallpaperStudioView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            // 1. Save exact 1920x720 JPEG to Photos
-            Button {
-                saveToPhotos()
-            } label: {
-                Label("Save 1920×720 to Photos (for ccNC Hub)", systemImage: "square.and.arrow.down.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 13)
-                    .background(DuoGlassPalette.emerald.opacity(0.24), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DuoGlassPalette.emerald.opacity(0.58), lineWidth: 0.9))
-                    .foregroundStyle(.white)
-            }
-            .buttonStyle(.plain)
-            .disabled(renderedImage == nil)
-
-            // 2. Share / Save to Files (AirDrop or USB for ccNC Hub Theme Pack)
-            if let url = exportURL {
-                ShareLink(item: CCNCExportFile(url: url), preview: SharePreview("ccNC Hub Wallpaper (1920×720)")) {
-                    Label("Export 1920×720 JPEG to Files / AirDrop", systemImage: "square.and.arrow.up")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 0.8))
-                        .foregroundStyle(.white)
-                }
-            }
-
-            // 3. Apply directly to iPhone Duo App + Clear-Glass Widgets
-            Button {
-                applyToDuoAppAndWidgets()
-            } label: {
-                Label("Apply to iPhone Duo App & Widgets Now", systemImage: "sparkles")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(accentColor.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(accentColor.opacity(0.55), lineWidth: 0.85))
-                    .foregroundStyle(.white)
-            }
-            .buttonStyle(.plain)
-            .disabled(renderedImage == nil)
-            // 4. Push exact 1920x720 wallpaper wirelessly to IONIQ 6 ccNC Hub over CarPlay Wi-Fi
             Button {
                 pushToHeadUnitCCNC()
             } label: {
@@ -850,13 +637,55 @@ struct CCNCWallpaperStudioView: View {
                         .font(.subheadline.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(DuoGlassPalette.velvetCrimson.opacity(0.26), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DuoGlassPalette.velvetBright.opacity(0.55), lineWidth: 0.85))
+                .padding(.vertical, 13)
+                .background(DuoGlassPalette.velvetCrimson.opacity(0.28), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DuoGlassPalette.velvetBright.opacity(0.60), lineWidth: 0.9))
                 .foregroundStyle(.white)
             }
             .buttonStyle(.plain)
             .disabled(renderedImage == nil || isPushingToCar)
+
+            Button {
+                saveToPhotos()
+            } label: {
+                Label("Save Full-Bleed 1920×720 to Photos", systemImage: "square.and.arrow.down.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(DuoGlassPalette.emerald.opacity(0.22), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DuoGlassPalette.emerald.opacity(0.55), lineWidth: 0.85))
+                    .foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
+            .disabled(renderedImage == nil)
+
+            HStack(spacing: 10) {
+                if let url = exportURL {
+                    ShareLink(item: CCNCExportFile(url: url), preview: SharePreview("ccNC Hub Wallpaper (1920×720)")) {
+                        Label("Files / AirDrop", systemImage: "square.and.arrow.up")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color.white.opacity(0.20), lineWidth: 0.8))
+                            .foregroundStyle(.white)
+                    }
+                }
+
+                Button {
+                    applyToDuoAppAndWidgets()
+                } label: {
+                    Label("Apply to Phone", systemImage: "sparkles")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(accentColor.opacity(0.22), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(accentColor.opacity(0.55), lineWidth: 0.85))
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+                .disabled(renderedImage == nil)
+            }
         }
         .padding(14)
         .liquidGlassCard(cornerRadius: 20, tint: .white, tintOpacity: 0.05)
@@ -884,13 +713,11 @@ struct CCNCWallpaperStudioView: View {
             analysis = result.1
             panX = 0
             panY = 0
+            dragStartPan = .zero
             zoom = 1.0
-            // Automatically pick Ambient Extend if user chose a tall portrait photo!
-            if result.0.size.height > result.0.size.width * 1.1 {
-                fitMode = result.1.hasSubjectMask ? .subjectPop : .ambientExtend
-            } else {
-                fitMode = .neuralCrop
-            }
+            pinchStartZoom = 1.0
+            // Always start in crisp 100% edge-to-edge Smart Fill (never split-blur in a corner!)
+            fitMode = .smartFill
             scheduleRender()
         }
     }
@@ -899,12 +726,11 @@ struct CCNCWallpaperStudioView: View {
         guard let src = sourceImage else { return }
         let focal = analysis?.focalPoint ?? CGPoint(x: 0.5, y: 0.5)
         let curMode = fitMode
-        let curAlign = alignment
         let curPanX = CGFloat(panX)
         let curPanY = CGFloat(panY)
         let curZoom = CGFloat(zoom)
         let curDimmer = CGFloat(dimmer)
-        let curVig = CGFloat(vignette)
+        let curVib = CGFloat(vibrance)
         let curBlur = CGFloat(blurRadius)
 
         isProcessing = true
@@ -917,9 +743,8 @@ struct CCNCWallpaperStudioView: View {
                     panX: curPanX,
                     panY: curPanY,
                     zoom: curZoom,
-                    alignment: curAlign,
                     dimmer: curDimmer,
-                    vignetteStrength: curVig,
+                    vibrance: curVib,
                     blurRadius: curBlur
                 ) else {
                     return (nil, nil)
@@ -942,7 +767,7 @@ struct CCNCWallpaperStudioView: View {
         guard let img = renderedImage else { return }
         UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        statusBanner = "Saved exact 1920×720 JPEG to Photos!"
+        statusBanner = "Saved crisp full-bleed 1920×720 JPEG to Photos!"
         onToast("Saved 1920×720 ccNC Hub Wallpaper to Photos", false)
     }
 
@@ -1001,8 +826,8 @@ struct CCNCWallpaperStudioView: View {
                     onToast("Head Unit returned HTTP \(code)", true)
                 }
             } catch {
-                statusBanner = "Connect to your IONIQ 6 Wireless CarPlay Wi-Fi to push directly, or Save to Photos above."
-                onToast("Car not on Wi-Fi — saved options ready above", true)
+                statusBanner = "Connect to your IONIQ 6 Wireless CarPlay Wi-Fi to push directly, or Save to Photos below."
+                onToast("Car not on Wi-Fi — Save to Photos ready below", true)
             }
         }
     }

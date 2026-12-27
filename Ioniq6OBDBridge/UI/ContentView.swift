@@ -119,7 +119,7 @@ struct ContentView: View {
             )
             .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $showWallpaperStudio) {
+        .fullScreenCover(isPresented: $showWallpaperStudio) {
             CCNCWallpaperStudioView(
                 coordinator: coordinator,
                 onToast: { msg, warn in
