@@ -56,6 +56,8 @@ struct ContentView: View {
     @State private var isQuickSyncing: Bool = false
     @State private var showBlueLinkSheet: Bool = false
     @State private var showWallpaperStudio: Bool = false
+    @State private var showLiveWallpaperPicker: Bool = false
+    @State private var showAutoEQTuner: Bool = false
 
     @Namespace private var railNS
 
@@ -121,6 +123,24 @@ struct ContentView: View {
         }
         .fullScreenCover(isPresented: $showWallpaperStudio) {
             CCNCWallpaperStudioView(
+                coordinator: coordinator,
+                onToast: { msg, warn in
+                    showToast(msg, isWarning: warn)
+                }
+            )
+            .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $showLiveWallpaperPicker) {
+            LiveWallpaperPickerSheet(
+                coordinator: coordinator,
+                onToast: { msg, warn in
+                    showToast(msg, isWarning: warn)
+                }
+            )
+            .preferredColorScheme(.dark)
+        }
+        .fullScreenCover(isPresented: $showAutoEQTuner) {
+            AutoEQTunerView(
                 coordinator: coordinator,
                 onToast: { msg, warn in
                     showToast(msg, isWarning: warn)
@@ -204,6 +224,12 @@ struct ContentView: View {
                 blueLink: blueLink,
                 onOpenWallpaperStudio: {
                     showWallpaperStudio = true
+                },
+                onOpenLiveWallpapers: {
+                    showLiveWallpaperPicker = true
+                },
+                onOpenAutoEQTuner: {
+                    showAutoEQTuner = true
                 },
                 onToast: { msg, warn in
                     showToast(msg, isWarning: warn)

@@ -116,7 +116,7 @@ jobs:
           git push origin ":refs/tags/$TAG" 2>/dev/null || true
           gh release create "$TAG" Ioniq6OBDBridge.ipa \
             --title "IONIQ 6 OBD Bridge v${VERSION}" \
-            --notes "Automated unsigned arm64 IPA build for SideStore / AltStore / iLoader — Design #7 iPhone Duo Showcase, 360° spinning Velvet Satin IONIQ 6, Clear-Glass Full-Color Widgets, ccNC Wallpaper Sync, and BlueLink US + OBD-II Bridge."
+            --notes "Automated unsigned arm64 IPA build for SideStore / AltStore / iLoader — Design #7 iPhone Duo Showcase, 360° spinning Velvet Satin IONIQ 6, Clear-Glass Full-Color Widgets, 20-Mode ccNC Live Wallpapers, Live Cabin Auto-EQ Tuner, ccNC Wallpaper Studio, and BlueLink US + OBD-II Bridge."
 
       - name: Update SideStore Source JSON
         env:
@@ -137,7 +137,7 @@ jobs:
           entry = {
               "version": version,
               "date": now_iso,
-              "localizedDescription": f"IONIQ 6 OBD Bridge v{version} — Design #7 iPhone Duo Showcase, 360° spinning Velvet Satin IONIQ 6, Clear-Glass Full-Color Widgets, ccNC Wallpaper Sync, and BlueLink US + OBD-II Bridge.",
+              "localizedDescription": f"IONIQ 6 OBD Bridge v{version} — Design #7 iPhone Duo Showcase, 360° spinning Velvet Satin IONIQ 6, Clear-Glass Full-Color Widgets, 20-Mode ccNC Live Wallpapers, Live Cabin Auto-EQ Tuner, ccNC Wallpaper Sync, and BlueLink US + OBD-II Bridge.",
               "downloadURL": dl_url,
               "size": ipa_size,
               "minOSVersion": "16.0"
@@ -173,7 +173,9 @@ jobs:
                           "privacy": {
                               "NSBluetoothAlwaysUsageDescription": "Connects to your BLE OBD-II adapter (read-only Service 0x22).",
                               "NSFaceIDUsageDescription": "Verifies your identity before sending sensitive remote commands to your IONIQ 6 via Hyundai BlueLink.",
-                              "NSLocalNetworkUsageDescription": "Streams live OBD telemetry and syncs ccNC themes with the IONIQ 6 Gen5W head unit over Wireless CarPlay."
+                              "NSLocalNetworkUsageDescription": "Streams live OBD telemetry and syncs ccNC themes with the IONIQ 6 Gen5W head unit over Wireless CarPlay.",
+                              "NSMicrophoneUsageDescription": "Measures live cabin speaker acoustics in real time to auto-tune your IONIQ 6 SEL Equalizer.",
+                              "NSPhotoLibraryAddUsageDescription": "Saves 1920×720 ccNC Hub wallpapers rendered by the Neural Engine Wallpaper Studio directly to your Photos library."
                           }
                       }
                   }

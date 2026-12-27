@@ -1064,13 +1064,41 @@ struct OBDSettingsTabView: View {
     @ObservedObject var hu: HeadUnitClient
     @ObservedObject var themeSync: HeadUnitThemeSync
     @ObservedObject var blueLink: BlueLinkClient
+    @ObservedObject var liveWallpapers: LiveWallpaperStore
     let onOpenWallpaperStudio: () -> Void
+    let onOpenLiveWallpapers: () -> Void
+    let onOpenAutoEQTuner: () -> Void
     let onToast: (String, Bool) -> Void
 
     @State private var blUsername: String = ""
     @State private var blPassword: String = ""
     @State private var blPin: String = ""
     @State private var isSyncingWallpaper: Bool = false
+
+    @MainActor
+    init(
+        coordinator: BridgeCoordinator,
+        elm: ELM327Session,
+        hu: HeadUnitClient,
+        themeSync: HeadUnitThemeSync,
+        blueLink: BlueLinkClient,
+        liveWallpapers: LiveWallpaperStore? = nil,
+        onOpenWallpaperStudio: @escaping () -> Void,
+        onOpenLiveWallpapers: @escaping () -> Void,
+        onOpenAutoEQTuner: @escaping () -> Void,
+        onToast: @escaping (String, Bool) -> Void
+    ) {
+        self.coordinator = coordinator
+        self.elm = elm
+        self.hu = hu
+        self.themeSync = themeSync
+        self.blueLink = blueLink
+        self.liveWallpapers = liveWallpapers ?? .shared
+        self.onOpenWallpaperStudio = onOpenWallpaperStudio
+        self.onOpenLiveWallpapers = onOpenLiveWallpapers
+        self.onOpenAutoEQTuner = onOpenAutoEQTuner
+        self.onToast = onToast
+    }
 
     private var accentColor: Color {
         Color(hex: themeSync.activeTheme.accentHex, fallback: DuoGlassPalette.iceCyan)
@@ -1086,6 +1114,8 @@ struct OBDSettingsTabView: View {
                 )
 
                 headUnitWallpaperCard
+                liveWallpapersCard
+                cabinAutoEQCard
                 blueLinkCard
                 bleDongleCard
                 liveLampsCard
@@ -1093,6 +1123,13 @@ struct OBDSettingsTabView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+        }
+        .onAppear {
+            if hu.linkState == .connectedWS || hu.linkState == .connectedHTTP {
+                Task {
+                    _ = await liveWallpapers.refresh(from: hu)
+                }
+            }
         }
     }
 
@@ -1287,6 +1324,160 @@ struct OBDSettingsTabView: View {
         }
         .padding(16)
         .liquidGlassCard(cornerRadius: 22, tint: .white, tintOpacity: 0.05)
+    }
+
+    // MARK: - ccNC Live Wallpapers · 20 Modes Card
+
+    private var liveWallpapersCard: some View {
+        let active = liveWallpapers.activeMode
+        let huConnected = liveWallpapers.isHeadUnitConnected || hu.linkState == .connectedWS || hu.linkState == .connectedHTTP
+
+        return VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                Label("CCNC LIVE WALLPAPERS · 20 MODES", systemImage: "sparkles")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .tracking(1.2)
+                    .foregroundStyle(active.primaryColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.80)
+                Spacer(minLength: 6)
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(huConnected ? DuoGlassPalette.emerald : DuoGlassPalette.amber)
+                        .frame(width: 7, height: 7)
+                    Text(huConnected ? "LIVE READY" : "OFFLINE DEMO")
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(huConnected ? DuoGlassPalette.emerald : .white.opacity(0.55))
+                        .lineLimit(1)
+                }
+            }
+
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [active.primaryColor, active.secondaryColor],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 34, height: 34)
+                    Image(systemName: active.symbolName)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(active.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text("10 Ambient Videos · 10 Audio-Reactive Shaders · Static")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.64))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                }
+                Spacer(minLength: 0)
+            }
+
+            Button {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                onOpenLiveWallpapers()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "film.fill")
+                    Text("Choose Live Wallpaper (20 Modes)")
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .background(
+                    LinearGradient(
+                        colors: [active.primaryColor.opacity(0.28), active.secondaryColor.opacity(0.22)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .strokeBorder(active.primaryColor.opacity(0.60), lineWidth: 0.85)
+                )
+                .foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .liquidGlassCard(cornerRadius: 22, tint: active.primaryColor, tintOpacity: 0.055)
+    }
+
+    // MARK: - Live Cabin Auto-EQ Tuner Card (iPhone Mic)
+
+    private var cabinAutoEQCard: some View {
+        let huConnected = (hu.linkState == .connectedWS || hu.linkState == .connectedHTTP)
+
+        return VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                Label("2023 IONIQ 6 SEL · 6-SPEAKER DSP", systemImage: "waveform.path.ecg")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .tracking(1.2)
+                    .foregroundStyle(accentColor)
+                Spacer()
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(huConnected ? DuoGlassPalette.emerald : DuoGlassPalette.amber)
+                        .frame(width: 7, height: 7)
+                    Text(huConnected ? "CARPLAY EQ READY" : "OFFLINE DEMO")
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(huConnected ? DuoGlassPalette.emerald : .white.opacity(0.55))
+                }
+            }
+
+            Text("Uses your iPhone's uncolored measurement mic and 4096-pt vDSP FFT to auto-tune the stock SEL cabin speakers live over CarPlay Wi-Fi — with instant A/B compare and User 1–4 preset save.")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.68))
+
+            Button {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                onOpenAutoEQTuner()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "mic.fill")
+                    Text("Live Cabin Auto-EQ Tuner (iPhone Mic)")
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(
+                    LinearGradient(
+                        colors: [accentColor.opacity(0.28), DuoGlassPalette.emerald.opacity(0.22)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .strokeBorder(accentColor.opacity(0.60), lineWidth: 0.85)
+                )
+                .foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .liquidGlassCard(cornerRadius: 22, tint: accentColor, tintOpacity: 0.055)
     }
 
     // MARK: - Hyundai BlueLink US Sign-In Card
