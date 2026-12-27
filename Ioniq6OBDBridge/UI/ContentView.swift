@@ -16,7 +16,7 @@ enum DuoRootTab: String, CaseIterable, Identifiable {
         case .charge: return "Charge"
         case .climate: return "Climate"
         case .map: return "Map"
-        case .obd: return "OBD"
+        case .obd: return "Hub"
         }
     }
 
@@ -26,7 +26,7 @@ enum DuoRootTab: String, CaseIterable, Identifiable {
         case .charge: return "bolt.fill"
         case .climate: return "fanblades.fill"
         case .map: return "map.fill"
-        case .obd: return "cpu.fill"
+        case .obd: return "square.grid.2x2.fill"
         }
     }
 }

@@ -1080,14 +1080,14 @@ struct OBDSettingsTabView: View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 14) {
                 tabHeader(
-                    eyebrow: "BRIDGE & CLOUD",
-                    title: "OBD & Settings",
+                    eyebrow: "CCNC · BRIDGE · CLOUD",
+                    title: "Hub",
                     trailing: coordinator.currentPollingHz.map { String(format: "%.1f Hz", $0) } ?? elm.state.rawValue
                 )
 
+                headUnitWallpaperCard
                 blueLinkCard
                 bleDongleCard
-                headUnitWallpaperCard
                 liveLampsCard
                 rawHexLoggerCard
             }
