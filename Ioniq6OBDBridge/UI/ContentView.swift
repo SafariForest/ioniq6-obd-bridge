@@ -54,6 +54,7 @@ struct ContentView: View {
     @State private var toast: ToastMessage? = nil
     @State private var toastDismissTask: Task<Void, Never>? = nil
     @State private var isQuickSyncing: Bool = false
+    @State private var showBlueLinkSheet: Bool = false
 
     @Namespace private var railNS
 
@@ -82,14 +83,16 @@ struct ContentView: View {
             )
 
             // 2. Active tab content + floating right-edge 5-tab Liquid Glass rail
+            //    Extends cleanly into trailing Duo status column right underneath the top-right Wi-Fi/battery ring.
             HStack(spacing: 0) {
                 activeTabContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 floatingRightGlassRail
                     .padding(.trailing, 8)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 8)
             }
+            .ignoresSafeArea(.container, edges: .trailing)
 
             // 3. Non-intrusive top Liquid Glass toast banner
             VStack {
@@ -104,6 +107,17 @@ struct ContentView: View {
             .animation(.spring(response: 0.38, dampingFraction: 0.85), value: toast)
         }
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showBlueLinkSheet) {
+            BlueLinkSignInSheet(
+                coordinator: coordinator,
+                blueLink: blueLink,
+                accentColor: accentColor,
+                onToast: { msg, warn in
+                    showToast(msg, isWarning: warn)
+                }
+            )
+            .preferredColorScheme(.dark)
+        }
         .onChange(of: blueLink.lastCommandResult) { result in
             if let result, !result.isEmpty {
                 showToast(result, isWarning: false)
@@ -127,6 +141,9 @@ struct ContentView: View {
                         activeTab = tab
                     }
                 },
+                onOpenBlueLinkSignIn: {
+                    showBlueLinkSheet = true
+                },
                 onToast: { msg, warn in
                     showToast(msg, isWarning: warn)
                 }
@@ -146,6 +163,9 @@ struct ContentView: View {
                 coordinator: coordinator,
                 vehicleState: vehicleState,
                 blueLink: blueLink,
+                onOpenBlueLinkSignIn: {
+                    showBlueLinkSheet = true
+                },
                 onToast: { msg, warn in
                     showToast(msg, isWarning: warn)
                 }
@@ -155,6 +175,9 @@ struct ContentView: View {
                 coordinator: coordinator,
                 vehicleState: vehicleState,
                 blueLink: blueLink,
+                onOpenBlueLinkSignIn: {
+                    showBlueLinkSheet = true
+                },
                 onToast: { msg, warn in
                     showToast(msg, isWarning: warn)
                 }
@@ -177,7 +200,8 @@ struct ContentView: View {
 
     private var floatingRightGlassRail: some View {
         VStack(spacing: 10) {
-            Spacer(minLength: 4)
+            // Keeps rail cleanly below iPhone Duo's top-right time/Wi-Fi/battery ring
+            Spacer(minLength: 74)
 
             // 5-Tab Glass Pill
             VStack(spacing: 6) {
@@ -317,6 +341,264 @@ struct ContentView: View {
                 await coordinator.refreshBlueLinkStatus(forceRemote: false)
             }
             showToast("Synced Head Unit & Telemetry", isWarning: false)
+        }
+    }
+}
+
+// MARK: - 1-Tap Hyundai BlueLink US Liquid Glass Sign-In Sheet
+
+@MainActor
+struct BlueLinkSignInSheet: View {
+    @ObservedObject var coordinator: BridgeCoordinator
+    @ObservedObject var blueLink: BlueLinkClient
+    let accentColor: Color
+    let onToast: (String, Bool) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var username: String = ""
+    @State private var password: String = ""
+    @State private var pin: String = ""
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                LinearGradient(
+                    colors: [Color(hex: "#060A14"), Color(hex: "#0D1528"), Color(hex: "#070B14")],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 18) {
+                        // Header Emblem
+                        VStack(spacing: 8) {
+                            ZStack {
+                                Circle()
+                                    .fill(accentColor.opacity(0.18))
+                                    .frame(width: 64, height: 64)
+                                Image(systemName: blueLink.isSignedIn ? "checkmark.icloud.fill" : "car.side.air.circulate.fill")
+                                    .font(.system(size: 28, weight: .light))
+                                    .foregroundStyle(blueLink.isSignedIn ? DuoGlassPalette.emerald : accentColor)
+                            }
+                            Text("Hyundai BlueLink US")
+                                .font(.system(size: 24, weight: .light, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text(blueLink.isSignedIn
+                                 ? "Connected via iOS Keychain for remote controls & cloud status."
+                                 : "Sign in to remotely Lock, Unlock, start Climate, set Charge Limits, and view GPS.")
+                                .font(.caption)
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(.white.opacity(0.66))
+                                .padding(.horizontal, 12)
+                        }
+                        .padding(.top, 8)
+
+                        if blueLink.isSignedIn {
+                            signedInCard
+                        } else {
+                            signInFormCard
+                        }
+                    }
+                    .padding(20)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(accentColor)
+                }
+            }
+        }
+    }
+
+    private var signedInCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("ACCOUNT")
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                        .tracking(1.3)
+                        .foregroundStyle(DuoGlassPalette.emerald)
+                    Text(blueLink.username ?? "BlueLink User")
+                        .font(.headline.weight(.medium))
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                Image(systemName: "key.fill")
+                    .foregroundStyle(DuoGlassPalette.emerald)
+            }
+
+            if let veh = blueLink.selectedVehicle {
+                Text("\(veh.nickname) · VIN …\(veh.vin.suffix(6))")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.76))
+            }
+
+            if blueLink.vehicles.count > 1 {
+                Picker("Vehicle", selection: Binding(
+                    get: { blueLink.selectedVehicle?.regId ?? "" },
+                    set: { newId in
+                        if let found = blueLink.vehicles.first(where: { $0.regId == newId }) {
+                            blueLink.selectVehicle(found)
+                        }
+                    }
+                )) {
+                    ForEach(blueLink.vehicles) { v in
+                        Text("\(v.nickname) (…\(v.vin.suffix(4)))").tag(v.regId)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(accentColor)
+            }
+
+            Button {
+                Task {
+                    await coordinator.refreshBlueLinkStatus(forceRemote: true)
+                    onToast("BlueLink Cloud Status Refreshed", false)
+                    dismiss()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if blueLink.isBusy { ProgressView().tint(.white) }
+                    Image(systemName: "arrow.clockwise")
+                    Text("Refresh Vehicle Status Now")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+                .background(accentColor.opacity(0.24), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(accentColor.opacity(0.55), lineWidth: 0.9))
+                .foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
+            .disabled(blueLink.isBusy)
+
+            Button {
+                blueLink.signOut()
+                onToast("Signed out of BlueLink (Keychain cleared)", false)
+            } label: {
+                Text("Sign Out & Clear Keychain")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(DuoGlassPalette.velvetBright.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .foregroundStyle(DuoGlassPalette.velvetBright)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(18)
+        .liquidGlassCard(cornerRadius: 22, tint: DuoGlassPalette.emerald, tintOpacity: 0.06)
+    }
+
+    private var signInFormCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("MYHYUNDAI EMAIL / USERNAME")
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .tracking(1.2)
+                    .foregroundStyle(.white.opacity(0.58))
+                TextField("you@example.com", text: $username)
+                    .textContentType(.username)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.body)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 11)
+                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .foregroundStyle(.white)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("PASSWORD")
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .tracking(1.2)
+                    .foregroundStyle(.white.opacity(0.58))
+                SecureField("MyHyundai Password", text: $password)
+                    .textContentType(.password)
+                    .font(.body)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 11)
+                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .foregroundStyle(.white)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("4-DIGIT BLUELINK PIN")
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .tracking(1.2)
+                    .foregroundStyle(.white.opacity(0.58))
+                SecureField("••••", text: $pin)
+                    .keyboardType(.numberPad)
+                    .font(.body.monospacedDigit())
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 11)
+                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .foregroundStyle(.white)
+            }
+
+            if let err = blueLink.lastError {
+                Label(err, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(DuoGlassPalette.amber)
+                    .padding(.top, 2)
+            }
+
+            Button {
+                performSignIn()
+            } label: {
+                HStack(spacing: 8) {
+                    if blueLink.isBusy {
+                        ProgressView().tint(.white)
+                    } else {
+                        Image(systemName: "lock.shield.fill")
+                    }
+                    Text(blueLink.isBusy ? "Signing In..." : "Sign In to BlueLink US")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(accentColor.opacity(0.28), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(accentColor.opacity(0.65), lineWidth: 0.9))
+                .foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
+            .disabled(blueLink.isBusy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty || pin.isEmpty)
+            .padding(.top, 4)
+
+            HStack(spacing: 6) {
+                Image(systemName: "lock.fill")
+                    .font(.caption2)
+                Text("Stored exclusively in your iPhone's encrypted Keychain. Talks directly to api.telematics.hyundaiusa.com.")
+                    .font(.caption2)
+            }
+            .foregroundStyle(.white.opacity(0.52))
+            .padding(.top, 2)
+        }
+        .padding(18)
+        .liquidGlassCard(cornerRadius: 22, tint: accentColor, tintOpacity: 0.055)
+    }
+
+    private func performSignIn() {
+        Task {
+            do {
+                let vehicles = try await blueLink.signIn(
+                    username: username.trimmingCharacters(in: .whitespacesAndNewlines),
+                    password: password,
+                    pin: pin.trimmingCharacters(in: .whitespacesAndNewlines)
+                )
+                password = ""
+                pin = ""
+                await coordinator.refreshBlueLinkStatus(forceRemote: false)
+                onToast("BlueLink Connected (\(vehicles.count) vehicle\(vehicles.count == 1 ? "" : "s"))", false)
+                dismiss()
+            } catch {
+                onToast(error.localizedDescription, true)
+            }
         }
     }
 }

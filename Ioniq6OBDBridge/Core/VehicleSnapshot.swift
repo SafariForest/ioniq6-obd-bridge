@@ -300,7 +300,7 @@ public struct VehicleSnapshot: Codable, Equatable, Sendable {
     }
 
     public var anyOpeningAjar: Bool {
-        anyDoorOpen || trunkOpen || hoodOpen || chargePortOpen
+        anyDoorOpen || trunkOpen || hoodOpen
     }
 
     public var lastUpdatedDate: Date {

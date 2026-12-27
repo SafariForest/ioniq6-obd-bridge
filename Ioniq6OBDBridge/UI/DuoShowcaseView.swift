@@ -26,6 +26,7 @@ struct DuoShowcaseView: View {
     @ObservedObject var elm: ELM327Session
 
     let onSelectTab: (DuoRootTab) -> Void
+    let onOpenBlueLinkSignIn: () -> Void
     let onToast: (String, Bool) -> Void
 
     @Namespace private var glassNS
@@ -86,8 +87,8 @@ struct DuoShowcaseView: View {
                 accentColor: accentColor,
                 onHint: { msg in onToast(msg, false) }
             )
-            .frame(height: min(max(size.height * 0.28, 175), 245))
-            .padding(.horizontal, 4)
+            .frame(height: min(max(size.height * 0.30, 195), 265))
+            .padding(.horizontal, 2)
 
             // 4-orb horizontal row below the car (morphs outward to 6 flanking orbs on Unfold!)
             HStack(spacing: 14) {
@@ -210,19 +211,23 @@ struct DuoShowcaseView: View {
     // MARK: - Unfolded Landscape Layout (w >= 540 && w >= h)
 
     private func unfoldedLandscapeLayout(size: CGSize) -> some View {
-        VStack(spacing: 10) {
-            // Top bar: Glass header pill + subtle Hero Range/SOC readout
-            HStack(alignment: .center, spacing: 14) {
+        let tightH = size.height < 640
+        let orbSize: CGFloat = min(max(size.height * 0.088, 44), 60)
+        let orbSpacing: CGFloat = tightH ? 8 : 13
+
+        return VStack(spacing: tightH ? 6 : 10) {
+            // Top bar: Glass header pill + subtle ccNC theme badge
+            HStack(alignment: .center, spacing: 12) {
                 headerPill(compact: false)
-                Spacer(minLength: 8)
+                Spacer(minLength: 6)
                 compactInlineStatusBadge
             }
 
-            heroTelemetry(compact: size.height < 520)
+            heroTelemetry(compact: tightH)
 
             // Centerpiece: Left 3 orbs · 360° 1A Velvet Satin IONIQ 6 · Right 3 orbs
-            HStack(spacing: 18) {
-                leftFlankingOrbs(orbSize: size.height < 480 ? 54 : 62)
+            HStack(spacing: tightH ? 12 : 18) {
+                leftFlankingOrbs(orbSize: orbSize, spacing: orbSpacing)
 
                 CarTurntableView(
                     snapshot: snapshot,
@@ -231,14 +236,14 @@ struct DuoShowcaseView: View {
                     accentColor: accentColor,
                     onHint: { msg in onToast(msg, false) }
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 130, maxHeight: .infinity)
 
-                rightFlankingOrbs(orbSize: size.height < 480 ? 54 : 62)
+                rightFlankingOrbs(orbSize: orbSize, spacing: orbSpacing)
             }
             .frame(maxHeight: .infinity)
 
             // 5 slim minimalist bottom strips
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 slimPackStrip()
                     .matchedGeometryEffect(id: "strip_pack", in: glassNS)
                     .onTapGesture { onSelectTab(.charge) }
@@ -260,8 +265,8 @@ struct DuoShowcaseView: View {
                     .onTapGesture { onSelectTab(.obd) }
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, tightH ? 6 : 10)
     }
 
     // MARK: - Header Glass Pill & Hero Telemetry
@@ -274,53 +279,86 @@ struct DuoShowcaseView: View {
             }
             return snapshot.dataSource.displayLabel
         }()
+        let compactTitle: String = {
+            if let hz = snapshot.pollingHz, snapshot.dongleConnected {
+                return String(format: "IONIQ 6 · %@ · %.0f Hz", lockText, hz)
+            }
+            return "IONIQ 6 · \(lockText)"
+        }()
 
-        return HStack(spacing: 10) {
-            HStack(spacing: 8) {
+        return HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 Circle()
                     .fill(statusDotColor)
                     .frame(width: 7, height: 7)
                     .shadow(color: statusDotColor.opacity(0.85), radius: 5)
 
-                Text(compact
-                     ? "IONIQ 6 · \(lockText) · \(hzText)"
-                     : "IONIQ 6 · 2023 SEL · \(lockText) · \(hzText)")
-                    .font(.system(size: compact ? 11.5 : 12.5, weight: .medium, design: .rounded))
-                    .tracking(0.6)
+                Text(compact ? compactTitle : "IONIQ 6 · 2023 SEL · \(lockText) · \(hzText)")
+                    .font(.system(size: compact ? 12 : 12.5, weight: .medium, design: .rounded))
+                    .tracking(0.4)
                     .foregroundStyle(.white.opacity(0.92))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
             }
 
             Spacer(minLength: 4)
 
-            // 1-Tap Numen Yield Pill right inside header glass pill
+            // 1-Tap BlueLink Sign-In / Account Pill (always accessible right from the Showcase!)
             Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                coordinator.toggleYieldForNumen()
-                let yielded = (coordinator.mode == .passiveWait)
-                onToast(yielded ? "Yielded OBD dongle for Numen" : "Reclaimed OBD dongle (Full Mode)", false)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onOpenBlueLinkSignIn()
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: coordinator.mode == .passiveWait ? "play.fill" : "pause.fill")
-                        .font(.system(size: 9, weight: .bold))
-                    Text(coordinator.mode == .passiveWait ? "Resume" : "Yield")
+                    Image(systemName: blueLink.isSignedIn ? "checkmark.icloud.fill" : "person.crop.circle.badge.plus")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(blueLink.isSignedIn ? "BlueLink" : "Sign In")
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .lineLimit(1)
                 }
-                .foregroundStyle(coordinator.mode == .passiveWait ? DuoGlassPalette.emerald : DuoGlassPalette.amber)
+                .foregroundStyle(blueLink.isSignedIn ? DuoGlassPalette.emerald : accentColor)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(
                     Capsule()
-                        .fill((coordinator.mode == .passiveWait ? DuoGlassPalette.emerald : DuoGlassPalette.amber).opacity(0.16))
+                        .fill((blueLink.isSignedIn ? DuoGlassPalette.emerald : accentColor).opacity(0.16))
                 )
                 .overlay(
                     Capsule()
-                        .strokeBorder((coordinator.mode == .passiveWait ? DuoGlassPalette.emerald : DuoGlassPalette.amber).opacity(0.45), lineWidth: 0.75)
+                        .strokeBorder((blueLink.isSignedIn ? DuoGlassPalette.emerald : accentColor).opacity(0.50), lineWidth: 0.75)
                 )
             }
             .buttonStyle(.plain)
+
+            // On Unfolded layouts, also show the 1-Tap Numen Yield Pill (Folded already has Yield in the right rail)
+            if !compact {
+                Button {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    coordinator.toggleYieldForNumen()
+                    let yielded = (coordinator.mode == .passiveWait)
+                    onToast(yielded ? "Yielded OBD dongle for Numen" : "Reclaimed OBD dongle (Full Mode)", false)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: coordinator.mode == .passiveWait ? "play.fill" : "pause.fill")
+                            .font(.system(size: 9, weight: .bold))
+                        Text(coordinator.mode == .passiveWait ? "Resume" : "Yield")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    }
+                    .foregroundStyle(coordinator.mode == .passiveWait ? DuoGlassPalette.emerald : DuoGlassPalette.amber)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule()
+                            .fill((coordinator.mode == .passiveWait ? DuoGlassPalette.emerald : DuoGlassPalette.amber).opacity(0.16))
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder((coordinator.mode == .passiveWait ? DuoGlassPalette.emerald : DuoGlassPalette.amber).opacity(0.45), lineWidth: 0.75)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 13)
         .padding(.vertical, 8)
         .liquidGlassCard(cornerRadius: 24, tint: .white, tintOpacity: 0.06)
     }
@@ -392,8 +430,8 @@ struct DuoShowcaseView: View {
 
     // MARK: - Flanking 6 Circular Liquid Glass Orbs (Unfolded)
 
-    private func leftFlankingOrbs(orbSize: CGFloat) -> some View {
-        VStack(spacing: 14) {
+    private func leftFlankingOrbs(orbSize: CGFloat, spacing: CGFloat = 14) -> some View {
+        VStack(spacing: spacing) {
             remoteOrb(
                 id: "orb_lock",
                 title: "Lock",
@@ -426,7 +464,7 @@ struct DuoShowcaseView: View {
         }
     }
 
-    private func rightFlankingOrbs(orbSize: CGFloat) -> some View {
+    private func rightFlankingOrbs(orbSize: CGFloat, spacing: CGFloat = 14) -> some View {
         let seatLabel: String = {
             let d = snapshot.driverSeatHeat
             let p = snapshot.passengerSeatHeat
@@ -434,7 +472,7 @@ struct DuoShowcaseView: View {
             return "L\(d)/L\(p)"
         }()
 
-        return VStack(spacing: 14) {
+        return VStack(spacing: spacing) {
             remoteOrb(
                 id: "orb_climate",
                 title: "\(Int(snapshot.targetTempF.rounded()))°F",
@@ -544,11 +582,12 @@ struct DuoShowcaseView: View {
 
     private func packStrip(compact: Bool) -> some View {
         let soc = snapshot.effectiveSocPct.map { String(format: "%.0f%%", $0) } ?? "--%"
-        let volt = snapshot.packVoltageV.map { String(format: "%.0f V", $0) } ?? "712 V"
-        let kw = snapshot.powerKw.map { String(format: "%+.1f kW", $0) } ?? "0.0 kW"
-        let temp = snapshot.tempMaxC.map { String(format: "%.0f°C", $0) } ?? "--°C"
+        let volt = snapshot.packVoltageV.map { String(format: "%.0fV", $0) }
+        let kw: String? = snapshot.powerKw.map { abs($0) < 0.05 ? "0.0 kW" : String(format: "%+.1f kW", $0) }
+        let primaryParts = [soc, volt, kw].compactMap { $0 }
+        let temp = snapshot.tempMaxC.map { String(format: "%.0f°C", $0) } ?? "Pack"
 
-        return HStack(spacing: 12) {
+        return HStack(spacing: 11) {
             Image(systemName: snapshot.charging ? "bolt.batteryblock.fill" : "battery.75")
                 .font(.system(size: 18, weight: .light))
                 .foregroundStyle(snapshot.charging ? DuoGlassPalette.emerald : accentColor)
@@ -556,21 +595,27 @@ struct DuoShowcaseView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("800V E-GMP PACK")
                     .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                    .tracking(1.3)
+                    .tracking(1.2)
                     .foregroundStyle(.white.opacity(0.56))
-                Text("\(soc) · \(volt) · \(kw)")
-                    .font(.system(size: compact ? 13 : 14.5, weight: .medium, design: .rounded))
+                    .lineLimit(1)
+                Text(primaryParts.joined(separator: " · "))
+                    .font(.system(size: compact ? 13 : 14, weight: .medium, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.80)
             }
-            Spacer()
+            Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 2) {
                 Text("LIMIT \(snapshot.chargeLimitDC)%")
                     .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(accentColor)
-                Text("Pack \(temp) · \(snapshot.preconditioningMode.title)")
+                    .lineLimit(1)
+                Text("\(temp) · \(snapshot.preconditioningMode.title)")
                     .font(.system(size: 10.5, weight: .regular, design: .rounded))
                     .foregroundStyle(.white.opacity(0.68))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
             }
         }
         .padding(.horizontal, 14)
@@ -579,12 +624,17 @@ struct DuoShowcaseView: View {
     }
 
     private func climateSecurityStrip(compact: Bool) -> some View {
-        let cabin = snapshot.cabinTempF.map { "\(Int($0.rounded()))°F" } ?? "--°F"
         let target = "\(Int(snapshot.targetTempF.rounded()))°F"
-        let aux = snapshot.aux12vV.map { String(format: "%.1fV", $0) } ?? "--V"
-        let doorStatus = snapshot.anyOpeningAjar ? "Opening Ajar" : (snapshot.locked ? "All Secured" : "Unlocked")
+        let tempLabel: String = {
+            if let c = snapshot.cabinTempF {
+                return "\(Int(c.rounded()))° → \(target)"
+            }
+            return snapshot.climateOn ? "Active \(target)" : "Target \(target)"
+        }()
+        let aux = snapshot.aux12vV.map { String(format: "12V %.1fV", $0) }
+        let doorStatus = snapshot.anyOpeningAjar ? "Ajar" : (snapshot.locked ? "Secured" : "Unlocked")
 
-        return HStack(spacing: 12) {
+        return HStack(spacing: 11) {
             Image(systemName: snapshot.anyOpeningAjar ? "exclamationmark.triangle.fill" : "thermometer.medium")
                 .font(.system(size: 18, weight: .light))
                 .foregroundStyle(snapshot.anyOpeningAjar ? DuoGlassPalette.amber : DuoGlassPalette.velvetBright)
@@ -592,18 +642,23 @@ struct DuoShowcaseView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("CABIN & SECURITY")
                     .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                    .tracking(1.3)
+                    .tracking(1.2)
                     .foregroundStyle(.white.opacity(0.56))
-                Text("Cabin \(cabin) → \(target) · \(doorStatus)")
+                    .lineLimit(1)
+                Text("\(tempLabel) · \(doorStatus)")
                     .font(.system(size: compact ? 12.5 : 14, weight: .medium, design: .rounded))
                     .foregroundStyle(.white)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
             }
-            Spacer()
-            Text("12V \(aux)")
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.70))
+            Spacer(minLength: 6)
+            if let aux {
+                Text(aux)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.70))
+                    .lineLimit(1)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
@@ -767,24 +822,27 @@ struct DuoShowcaseView: View {
                 Circle().fill(accent).frame(width: 5, height: 5)
                 Text(eyebrow)
                     .font(.system(size: 8.5, weight: .semibold, design: .rounded))
-                    .tracking(1.1)
+                    .tracking(0.8)
                     .foregroundStyle(.white.opacity(0.54))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.78)
             }
             Text(value)
-                .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                .font(.system(size: 13, weight: .medium, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .lineLimit(1)
+                .minimumScaleFactor(0.80)
             Text(detail)
                 .font(.system(size: 10, weight: .regular, design: .rounded))
                 .foregroundStyle(.white.opacity(0.62))
                 .lineLimit(1)
+                .minimumScaleFactor(0.78)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .liquidGlassCard(cornerRadius: 15, tint: accent, tintOpacity: 0.045)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .liquidGlassCard(cornerRadius: 14, tint: accent, tintOpacity: 0.045)
     }
 
     // MARK: - Remote Command Handlers
@@ -878,9 +936,7 @@ struct DuoShowcaseView: View {
     ) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         guard blueLink.isSignedIn else {
-            if !offlineLabel.isEmpty {
-                onToast(offlineLabel, true)
-            }
+            onOpenBlueLinkSignIn()
             return
         }
         pendingActionID = id

@@ -63,7 +63,7 @@ final class CarTurntableAssetStore: @unchecked Sendable {
     }
 
     func lampImage(crop: CarLampCrop) -> UIImage? {
-        loadCachedImage(subpath: "CarHome/lamps/\(crop.file)")
+        loadCachedLampImage(subpath: "CarHome/lamps/\(crop.file)")
     }
 
     func openPatchImage(patch: CarOpenPatch) -> UIImage? {
@@ -97,6 +97,71 @@ final class CarTurntableAssetStore: @unchecked Sendable {
         let cost = Int(img.size.width * img.size.height * img.scale * img.scale * 4)
         cache.setObject(img, forKey: key, cost: max(cost, 1))
         return img
+    }
+
+    private func loadCachedLampImage(subpath: String) -> UIImage? {
+        let key = ("lamp_alpha::" + subpath) as NSString
+        if let hit = cache.object(forKey: key) {
+            return hit
+        }
+        guard let url = BundledResourceResolver.url(subpath: subpath),
+              let raw = UIImage(contentsOfFile: url.path) else {
+            return nil
+        }
+        let processed = Self.stripBlackToAlpha(raw)
+        let cost = Int(processed.size.width * processed.size.height * processed.scale * processed.scale * 4)
+        cache.setObject(processed, forKey: key, cost: max(cost, 1))
+        return processed
+    }
+
+    /// Converts opaque black-background lamp WebP crops into clean alpha-transparent
+    /// RGBA glow sprites so pure black pixels have `alpha = 0` and can never render
+    /// as a dark rectangle over the car in SwiftUI.
+    private static func stripBlackToAlpha(_ image: UIImage) -> UIImage {
+        guard let cgImage = image.cgImage else { return image }
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 0, height > 0 else { return image }
+
+        let bytesPerRow = width * 4
+        var pixels = [UInt8](repeating: 0, count: height * bytesPerRow)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+
+        guard let ctx = CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else {
+            return image
+        }
+
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        let totalBytes = pixels.count
+        var i = 0
+        while i < totalBytes {
+            let r = pixels[i]
+            let g = pixels[i + 1]
+            let b = pixels[i + 2]
+            let m = max(r, max(g, b))
+            if m <= 4 {
+                pixels[i] = 0
+                pixels[i + 1] = 0
+                pixels[i + 2] = 0
+                pixels[i + 3] = 0
+            } else {
+                pixels[i + 3] = m
+            }
+            i += 4
+        }
+
+        guard let outCG = ctx.makeImage() else { return image }
+        return UIImage(cgImage: outCG, scale: image.scale, orientation: image.imageOrientation)
     }
 
     // MARK: - Metadata Parsers
@@ -532,58 +597,64 @@ struct CarTurntableView: View {
                 pedestalRing(width: fittedW, height: fittedH)
                     .offset(y: fittedH * 0.34)
 
-                // Exact 900x420 compositing stage
-                ZStack(alignment: .topLeading) {
-                    // 1. Base 1A Velvet Satin Red 48-frame body
+                // Exact 900x420 single-pass compositing stage (eliminates black boxes on lamp screen blend!)
+                Group {
                     if let baseImage = assets.baseFrameImage(frame: effectiveFrame) {
-                        Image(uiImage: baseImage)
-                            .resizable()
-                            .interpolation(.high)
-                            .frame(width: fittedW, height: fittedH)
+                        let handles = !snapshot.locked ? handlePatches(for: effectiveFrame) : []
+                        let openPatches = hasAnyOpenDoorOrTrunk ? orderedOpenPatches(for: effectiveFrame) : []
+                        let lamps = activeLampLayers(for: effectiveFrame)
+
+                        Canvas { ctx, size in
+                            // 1. Base 1A Velvet Satin Red 48-frame body
+                            ctx.draw(Image(uiImage: baseImage), in: CGRect(origin: .zero, size: size))
+
+                            // 2. Pop-out flush handles (unlocked & closed doors)
+                            for patch in handles {
+                                if let img = assets.openPatchImage(patch: patch) {
+                                    let rect = CGRect(
+                                        x: patch.x * scaleX,
+                                        y: patch.y * scaleY,
+                                        width: patch.w * scaleX,
+                                        height: patch.h * scaleY
+                                    )
+                                    ctx.draw(Image(uiImage: img), in: rect)
+                                }
+                            }
+
+                            // 3. Compositional Open Doors & Trunk in back-to-front painter's order
+                            for patch in openPatches {
+                                if let img = assets.openPatchImage(patch: patch) {
+                                    let rect = CGRect(
+                                        x: patch.x * scaleX,
+                                        y: patch.y * scaleY,
+                                        width: patch.w * scaleX,
+                                        height: patch.h * scaleY
+                                    )
+                                    ctx.draw(Image(uiImage: img), in: rect)
+                                }
+                            }
+
+                            // 4. Live US-Spec Photorealistic OBD Lamps (alpha-stripped + .screen blend inside single Canvas)
+                            for layer in lamps {
+                                if let img = assets.lampImage(crop: layer.crop) {
+                                    var lampCtx = ctx
+                                    lampCtx.blendMode = .screen
+                                    lampCtx.opacity = layer.opacity
+                                    let rect = CGRect(
+                                        x: layer.crop.x * scaleX,
+                                        y: layer.crop.y * scaleY,
+                                        width: layer.crop.w * scaleX,
+                                        height: layer.crop.h * scaleY
+                                    )
+                                    lampCtx.draw(Image(uiImage: img), in: rect)
+                                }
+                            }
+                        }
+                        .frame(width: fittedW, height: fittedH)
                     } else {
                         fallbackCarSilhouette(width: fittedW, height: fittedH)
                     }
-
-                    // 2. Pop-out flush handles (unlocked & closed doors)
-                    if !snapshot.locked {
-                        ForEach(handlePatches(for: effectiveFrame), id: \.file) { patch in
-                            if let img = assets.openPatchImage(patch: patch) {
-                                Image(uiImage: img)
-                                    .resizable()
-                                    .interpolation(.high)
-                                    .frame(width: patch.w * scaleX, height: patch.h * scaleY)
-                                    .offset(x: patch.x * scaleX, y: patch.y * scaleY)
-                            }
-                        }
-                    }
-
-                    // 3. Compositional Open Doors & Trunk in back-to-front painter's order
-                    if hasAnyOpenDoorOrTrunk {
-                        ForEach(orderedOpenPatches(for: effectiveFrame), id: \.file) { patch in
-                            if let img = assets.openPatchImage(patch: patch) {
-                                Image(uiImage: img)
-                                    .resizable()
-                                    .interpolation(.high)
-                                    .frame(width: patch.w * scaleX, height: patch.h * scaleY)
-                                    .offset(x: patch.x * scaleX, y: patch.y * scaleY)
-                            }
-                        }
-                    }
-
-                    // 4. Live US-Spec Photorealistic OBD Lamps (pre-bloomed WebP crops, .screen blend!)
-                    ForEach(activeLampLayers(for: effectiveFrame), id: \.id) { layer in
-                        if let img = assets.lampImage(crop: layer.crop) {
-                            Image(uiImage: img)
-                                .resizable()
-                                .interpolation(.high)
-                                .frame(width: layer.crop.w * scaleX, height: layer.crop.h * scaleY)
-                                .offset(x: layer.crop.x * scaleX, y: layer.crop.y * scaleY)
-                                .opacity(layer.opacity)
-                                .blendMode(.screen)
-                        }
-                    }
                 }
-                .frame(width: fittedW, height: fittedH)
                 .shadow(color: Color.black.opacity(0.65), radius: 22, x: 0, y: 16)
             }
             .frame(width: containerW, height: containerH)
@@ -781,8 +852,9 @@ struct CarTurntableView: View {
             let turnLOn = (l.turnL == true) || (l.hazards == true)
             let turnROn = (l.turnR == true) || (l.hazards == true)
 
-            // US-spec IONIQ 6 DRL stays illuminated whenever vehicle is awake / running on OBD
-            add("drl", opacity: 0.92)
+            // Only illuminate DRL when parking/headlamps are active or car is actively driving
+            let drlActive = posOn || lowOn || highOn || (snapshot.powerKw.map { abs($0) > 1.2 } ?? false)
+            if drlActive { add("drl", opacity: 0.92) }
             if posOn { add("tail", opacity: 0.95) }
             if lowOn { add("low", opacity: 1.0) }
             if highOn { add("high", opacity: 1.0) }

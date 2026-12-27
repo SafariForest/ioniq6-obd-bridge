@@ -39,7 +39,32 @@ public final class VehicleStateFusion: ObservableObject {
     public init(store: SharedVehicleStore = .shared) {
         self.store = store
         self.preconditioningMode = store.loadPreconditioningMode()
-        var hydrated = store.loadSnapshot() ?? .placeholder
+        var hydrated = store.loadSnapshot() ?? VehicleSnapshot()
+        // Clear any legacy v0.4.0 hardcoded placeholder fields so live UI never mixes fake demo numbers with real data
+        if hydrated.tpmsPsi == TPMSReadings(fl: 36, fr: 36, rl: 35, rr: 36) && hydrated.cabinTempF == 68.0 {
+            hydrated.cabinTempF = nil
+            hydrated.tpmsPsi = TPMSReadings()
+            if hydrated.packVoltageV == 712.4 && hydrated.sohPct == 99.4 {
+                hydrated.packVoltageV = nil
+                hydrated.sohPct = nil
+                hydrated.cellMinV = nil
+                hydrated.cellMaxV = nil
+                hydrated.cellDeltaMv = nil
+                hydrated.moduleTempsC = []
+                hydrated.tempMinC = nil
+                hydrated.tempMaxC = nil
+                hydrated.tempInletC = nil
+                hydrated.aux12vV = nil
+            }
+            if hydrated.socDisplayPct == 78.0 && hydrated.rangeMiles == 248.0 {
+                hydrated.socDisplayPct = nil
+                hydrated.socBmsPct = nil
+                hydrated.rangeMiles = nil
+                hydrated.powerKw = nil
+                hydrated.packCurrentA = nil
+            }
+        }
+        hydrated.preconditioningActive = false
         hydrated.preconditioningMode = self.preconditioningMode
         hydrated.bridgeConnected = false
         hydrated.dongleConnected = false
@@ -220,7 +245,7 @@ public final class VehicleStateFusion: ObservableObject {
         if let precondMode = preconditioningMode {
             out.preconditioningMode = precondMode
         }
-        out.preconditioningActive = bms?.preconditioningActive ?? previous.preconditioningActive
+        out.preconditioningActive = (bms?.preconditioningActive ?? false) && useOBD
 
         // 2. Climate: Head-Unit /api/body (priority 1 when in car) -> BlueLink Cloud (priority 2) -> cached
         let huBody = useBody ? headUnitBody : nil

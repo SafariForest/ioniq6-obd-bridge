@@ -675,7 +675,10 @@ public final class BlueLinkClient: ObservableObject {
         if let airTemp = vs["airTemp"] as? [String: Any],
            let rawTemp = airTemp["value"] {
             let unit = intValue(airTemp, keys: ["unit"]) ?? 1 // 1 = F, 0 = C
-            status.targetTempF = parseHyundaiTempF(rawValue: rawTemp, unit: unit)
+            let parsedF = parseHyundaiTempF(rawValue: rawTemp, unit: unit, climateOn: status.climateOn ?? false)
+            if let parsedF {
+                status.targetTempF = parsedF
+            }
         }
         status.cabinTempF = doubleValue(vs, keys: ["cabinTempF", "insideTempF"])
 
@@ -774,24 +777,37 @@ public final class BlueLinkClient: ObservableObject {
         return Int((Double(clamped) / 10.0).rounded()) * 10
     }
 
-    private nonisolated static func parseHyundaiTempF(rawValue: Any, unit: Int) -> Double? {
+    private nonisolated static func parseHyundaiTempF(rawValue: Any, unit: Int, climateOn: Bool = true) -> Double? {
         if let num = rawValue as? Double {
-            return unit == 0 ? round1(num * 9.0 / 5.0 + 32.0) : round1(num)
+            if unit == 0, (10.0...35.0).contains(num) { return round1(num * 9.0 / 5.0 + 32.0) }
+            if unit == 1, (55.0...90.0).contains(num) { return round1(num) }
+            return nil
         }
         if let num = rawValue as? Int {
             let d = Double(num)
-            return unit == 0 ? round1(d * 9.0 / 5.0 + 32.0) : round1(d)
+            if unit == 0, (10.0...35.0).contains(d) { return round1(d * 9.0 / 5.0 + 32.0) }
+            if unit == 1, (55.0...90.0).contains(d) { return round1(d) }
+            return nil
         }
         guard let str = rawValue as? String else { return nil }
         let upper = str.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        if upper == "LO" { return 62.0 }
+        if upper.isEmpty { return nil }
+        if upper == "LO" { return climateOn ? 62.0 : nil }
         if upper == "HI" { return 82.0 }
         if let direct = Double(upper) {
-            return unit == 0 ? round1(direct * 9.0 / 5.0 + 32.0) : round1(direct)
+            if unit == 0, (10.0...35.0).contains(direct) {
+                return round1(direct * 9.0 / 5.0 + 32.0)
+            }
+            if unit == 1, (55.0...90.0).contains(direct) {
+                return round1(direct)
+            }
         }
-        // Hyundai hex code (e.g. "0E" -> 14 + 0.5*idx offset: 0x02 = 62F / 15C, step 1F or 0.5C)
+        // Hyundai hex code (e.g. "0E" / "0EH" -> 0x0E = 14 -> 70°F; "00H"/"01H"/"02H" when climate is off = unset sentinel)
         let hexClean = upper.hasSuffix("H") ? String(upper.dropLast()) : upper
         if let hexByte = UInt8(hexClean, radix: 16) {
+            if !climateOn && hexByte <= 0x02 {
+                return nil
+            }
             if unit == 1 {
                 return Double(min(max(Int(hexByte) + 56, 62), 82))
             } else {

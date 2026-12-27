@@ -230,8 +230,11 @@ public struct EGMPBMSDecoder: Sendable {
         if let disp = u8(d, offsets.displaySoc).map({ Double($0) * 0.5 }), (0.0...100.0).contains(disp) {
             bms.socDisplayPct = round1(disp)
         }
-        if let cond = u8(d, offsets.conditioningByte) {
-            bms.preconditioningActive = cond != 0
+        // Only flag active battery preconditioning when heater core is demonstrably hot above pack temp
+        if let heater = bms.heaterTempC, let packMax = bms.tempMaxC {
+            bms.preconditioningActive = (heater >= 35.0) && ((heater - packMax) >= 12.0)
+        } else {
+            bms.preconditioningActive = false
         }
         return true
     }

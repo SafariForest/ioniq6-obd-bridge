@@ -510,6 +510,7 @@ struct ClimateTabView: View {
     @ObservedObject var coordinator: BridgeCoordinator
     @ObservedObject var vehicleState: VehicleStateFusion
     @ObservedObject var blueLink: BlueLinkClient
+    let onOpenBlueLinkSignIn: () -> Void
     let onToast: (String, Bool) -> Void
 
     @State private var targetTempF: Double = 70
@@ -548,15 +549,22 @@ struct ClimateTabView: View {
     private var tempStepperCard: some View {
         let warm = targetTempF >= 72
         let glowColor = warm ? DuoGlassPalette.amber : accentColor
-        let cabinStr = snapshot.cabinTempF.map { "\(Int($0.rounded()))°F" } ?? "--°F"
+        let headerText: String = {
+            if let cabin = snapshot.cabinTempF {
+                return "CABIN \(Int(cabin.rounded()))°F · TARGET TEMPERATURE"
+            }
+            return "TARGET CABIN TEMPERATURE"
+        }()
 
         return VStack(spacing: 14) {
-            Text("CABIN \(cabinStr) · TARGET TEMPERATURE")
+            Text(headerText)
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .tracking(1.4)
+                .tracking(1.3)
                 .foregroundStyle(.white.opacity(0.58))
+                .lineLimit(1)
+                .minimumScaleFactor(0.80)
 
-            HStack(spacing: 28) {
+            HStack(spacing: 22) {
                 stepperOrb(icon: "minus", enabled: targetTempF > 62) {
                     targetTempF = max(62, targetTempF - 1)
                     vehicleState.applyLocalMutation { $0.targetTempF = targetTempF }
@@ -564,15 +572,19 @@ struct ClimateTabView: View {
 
                 VStack(spacing: 2) {
                     Text("\(Int(targetTempF.rounded()))°")
-                        .font(.system(size: 62, weight: .ultraLight, design: .rounded))
+                        .font(.system(size: 58, weight: .ultraLight, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .numericContentTransitionIfAvailable()
                     Text("FAHRENHEIT")
                         .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                         .tracking(1.6)
                         .foregroundStyle(glowColor)
+                        .lineLimit(1)
                 }
+                .frame(minWidth: 96)
 
                 stepperOrb(icon: "plus", enabled: targetTempF < 82) {
                     targetTempF = min(82, targetTempF + 1)
@@ -581,8 +593,8 @@ struct ClimateTabView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 22)
-        .padding(.horizontal, 16)
+        .padding(.vertical, 20)
+        .padding(.horizontal, 14)
         .liquidGlassCard(cornerRadius: 24, tint: glowColor, tintOpacity: 0.07)
     }
 
@@ -629,16 +641,21 @@ struct ClimateTabView: View {
     private func seatHeatTile(title: String, level: Int, onTap: @escaping () -> Void) -> some View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
+                HStack(spacing: 6) {
                     Image(systemName: "flame.fill")
+                        .font(.system(size: 13))
                         .foregroundStyle(level > 0 ? DuoGlassPalette.amber : .white.opacity(0.35))
                     Text(title)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.white)
-                    Spacer()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Spacer(minLength: 4)
                     Text(level == 0 ? "Off" : "L\(level)")
                         .font(.caption.monospacedDigit().weight(.semibold))
                         .foregroundStyle(level > 0 ? DuoGlassPalette.amber : .white.opacity(0.5))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 HStack(spacing: 5) {
                     ForEach(1...3, id: \.self) { bar in
@@ -648,7 +665,8 @@ struct ClimateTabView: View {
                     }
                 }
             }
-            .padding(13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
             .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -720,7 +738,7 @@ struct ClimateTabView: View {
     private func sendClimateCommand(start: Bool) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         guard blueLink.isSignedIn else {
-            onToast("Sign in to BlueLink in OBD/Settings to control Remote Climate", true)
+            onOpenBlueLinkSignIn()
             return
         }
         isSending = true
@@ -766,6 +784,7 @@ struct MapSecurityTabView: View {
     @ObservedObject var coordinator: BridgeCoordinator
     @ObservedObject var vehicleState: VehicleStateFusion
     @ObservedObject var blueLink: BlueLinkClient
+    let onOpenBlueLinkSignIn: () -> Void
     let onToast: (String, Bool) -> Void
 
     @State private var requesting360: Bool = false
@@ -848,7 +867,7 @@ struct MapSecurityTabView: View {
     private var surroundViewCard: some View {
         Button {
             guard blueLink.isSignedIn else {
-                onToast("Sign in to BlueLink in OBD/Settings for 360° Surround View", true)
+                onOpenBlueLinkSignIn()
                 return
             }
             requesting360 = true
@@ -896,20 +915,28 @@ struct MapSecurityTabView: View {
     private struct OpeningStatusItem: Identifiable {
         let id: String
         let label: String
-        let isAlert: Bool
-        let isLock: Bool
+        let statusText: String
+        let dotColor: Color
+        let highlightText: Bool
     }
 
     private var openingsStatusCard: some View {
+        let portText: String = {
+            if snapshot.charging { return "Charging" }
+            if snapshot.chargePortOpen { return "Plugged / Open" }
+            return "Closed"
+        }()
+        let portColor: Color = snapshot.charging ? DuoGlassPalette.emerald : (snapshot.chargePortOpen ? accentColor : DuoGlassPalette.emerald)
+
         let items: [OpeningStatusItem] = [
-            OpeningStatusItem(id: "locks", label: "Locks", isAlert: !snapshot.locked, isLock: true),
-            OpeningStatusItem(id: "fl", label: "Front Left", isAlert: snapshot.doorFL, isLock: false),
-            OpeningStatusItem(id: "fr", label: "Front Right", isAlert: snapshot.doorFR, isLock: false),
-            OpeningStatusItem(id: "rl", label: "Rear Left", isAlert: snapshot.doorRL, isLock: false),
-            OpeningStatusItem(id: "rr", label: "Rear Right", isAlert: snapshot.doorRR, isLock: false),
-            OpeningStatusItem(id: "trunk", label: "Trunk", isAlert: snapshot.trunkOpen, isLock: false),
-            OpeningStatusItem(id: "hood", label: "Hood", isAlert: snapshot.hoodOpen, isLock: false),
-            OpeningStatusItem(id: "port", label: "Charge Port", isAlert: snapshot.chargePortOpen, isLock: false)
+            OpeningStatusItem(id: "locks", label: "Locks", statusText: snapshot.locked ? "Locked" : "Unlocked", dotColor: snapshot.locked ? DuoGlassPalette.emerald : DuoGlassPalette.amber, highlightText: !snapshot.locked),
+            OpeningStatusItem(id: "fl", label: "Front Left", statusText: snapshot.doorFL ? "Open" : "Closed", dotColor: snapshot.doorFL ? DuoGlassPalette.amber : DuoGlassPalette.emerald, highlightText: snapshot.doorFL),
+            OpeningStatusItem(id: "fr", label: "Front Right", statusText: snapshot.doorFR ? "Open" : "Closed", dotColor: snapshot.doorFR ? DuoGlassPalette.amber : DuoGlassPalette.emerald, highlightText: snapshot.doorFR),
+            OpeningStatusItem(id: "rl", label: "Rear Left", statusText: snapshot.doorRL ? "Open" : "Closed", dotColor: snapshot.doorRL ? DuoGlassPalette.amber : DuoGlassPalette.emerald, highlightText: snapshot.doorRL),
+            OpeningStatusItem(id: "rr", label: "Rear Right", statusText: snapshot.doorRR ? "Open" : "Closed", dotColor: snapshot.doorRR ? DuoGlassPalette.amber : DuoGlassPalette.emerald, highlightText: snapshot.doorRR),
+            OpeningStatusItem(id: "trunk", label: "Trunk", statusText: snapshot.trunkOpen ? "Open" : "Closed", dotColor: snapshot.trunkOpen ? DuoGlassPalette.amber : DuoGlassPalette.emerald, highlightText: snapshot.trunkOpen),
+            OpeningStatusItem(id: "hood", label: "Hood", statusText: snapshot.hoodOpen ? "Open" : "Closed", dotColor: snapshot.hoodOpen ? DuoGlassPalette.amber : DuoGlassPalette.emerald, highlightText: snapshot.hoodOpen),
+            OpeningStatusItem(id: "port", label: "Charge Port", statusText: portText, dotColor: portColor, highlightText: snapshot.chargePortOpen || snapshot.charging)
         ]
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -918,20 +945,27 @@ struct MapSecurityTabView: View {
                 .tracking(1.3)
                 .foregroundStyle(.white.opacity(0.6))
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(items) { item in
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(item.isAlert ? DuoGlassPalette.amber : DuoGlassPalette.emerald)
-                            .frame(width: 7, height: 7)
-                        Text(item.label)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.9))
-                        Spacer()
-                        Text(item.isLock ? (item.isAlert ? "Unlocked" : "Locked") : (item.isAlert ? "Open" : "Closed"))
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(item.dotColor)
+                                .frame(width: 7, height: 7)
+                            Text(item.label)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.92))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.80)
+                        }
+                        Text(item.statusText)
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(item.isAlert ? DuoGlassPalette.amber : .white.opacity(0.6))
+                            .foregroundStyle(item.highlightText ? item.dotColor : .white.opacity(0.58))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.80)
+                            .padding(.leading, 13)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 9)
                     .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -943,16 +977,23 @@ struct MapSecurityTabView: View {
     }
 
     private var tpmsDiagramCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let hasAny = snapshot.tpmsPsi.hasAnyReading
+        let statusLabel = !hasAny ? "AWAITING TELEMETRY" : (snapshot.tpmsPsi.hasLowPressure() ? "LOW TIRE ALERT" : "NOMINAL")
+        let statusColor: Color = !hasAny ? .white.opacity(0.45) : (snapshot.tpmsPsi.hasLowPressure() ? DuoGlassPalette.amber : DuoGlassPalette.emerald)
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("4-CORNER TPMS PRESSURE")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .tracking(1.3)
                     .foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.80)
                 Spacer()
-                Text(snapshot.tpmsPsi.hasLowPressure() ? "LOW TIRE ALERT" : "NOMINAL")
+                Text(statusLabel)
                     .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(snapshot.tpmsPsi.hasLowPressure() ? DuoGlassPalette.amber : DuoGlassPalette.emerald)
+                    .foregroundStyle(statusColor)
+                    .lineLimit(1)
             }
 
             HStack(spacing: 14) {
@@ -1094,9 +1135,9 @@ struct OBDSettingsTabView: View {
                     trailing: coordinator.currentPollingHz.map { String(format: "%.1f Hz", $0) } ?? elm.state.rawValue
                 )
 
+                blueLinkCard
                 bleDongleCard
                 headUnitWallpaperCard
-                blueLinkCard
                 liveLampsCard
                 rawHexLoggerCard
             }
@@ -1136,11 +1177,10 @@ struct OBDSettingsTabView: View {
                     .foregroundStyle(DuoGlassPalette.amber)
             }
 
-            HStack {
+            VStack(alignment: .leading, spacing: 6) {
                 Text("Operating Mode")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.9))
-                Spacer()
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.62))
                 Picker("Mode", selection: $coordinator.mode) {
                     ForEach(OperatingMode.allCases) { m in
                         Text(m.title).tag(m)
@@ -1148,6 +1188,10 @@ struct OBDSettingsTabView: View {
                 }
                 .pickerStyle(.menu)
                 .tint(accentColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
 
             HStack(spacing: 10) {
@@ -1495,6 +1539,7 @@ struct OBDSettingsTabView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.76)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
