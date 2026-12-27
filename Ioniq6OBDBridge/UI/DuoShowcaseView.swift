@@ -501,14 +501,14 @@ struct DuoShowcaseView: View {
             ) { performCycleDriverSeat() }
 
             remoteOrb(
-                id: "orb_360",
-                title: "360°",
-                subtitle: "View",
-                icon: "camera.metering.matrix",
-                isActive: false,
-                activeTint: accentColor,
+                id: "orb_charge",
+                title: snapshot.charging ? "Stop Chg" : "Charge",
+                subtitle: snapshot.charging ? "Active" : "Start",
+                icon: snapshot.charging ? "bolt.slash.fill" : "bolt.fill",
+                isActive: snapshot.charging,
+                activeTint: DuoGlassPalette.emerald,
                 size: orbSize
-            ) { performSurroundView360() }
+            ) { performToggleCharge() }
         }
     }
 
@@ -934,10 +934,18 @@ struct DuoShowcaseView: View {
         }
     }
 
-    private func performSurroundView360() {
-        runRemoteAction(id: "orb_360", sendingLabel: "Requesting 360° Surround View...") {
-            try await blueLink.requestSurroundView360()
-            return "360° Surround View Capture Requested"
+    private func performToggleCharge() {
+        let shouldStop = snapshot.charging
+        runRemoteAction(id: "orb_charge", sendingLabel: shouldStop ? "Stopping Remote Charging..." : "Starting Remote Charging...") {
+            if shouldStop {
+                try await blueLink.stopCharge()
+                vehicleState.applyLocalMutation { $0.charging = false }
+                return "Remote Charging Stopped"
+            } else {
+                try await blueLink.startCharge()
+                vehicleState.applyLocalMutation { $0.charging = true }
+                return "Remote Charging Started"
+            }
         }
     }
 

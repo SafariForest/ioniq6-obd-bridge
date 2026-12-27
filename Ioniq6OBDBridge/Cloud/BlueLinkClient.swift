@@ -430,7 +430,7 @@ public final class BlueLinkClient: ObservableObject {
         }
         try await executeRemoteCommand(
             name: "Lock Doors",
-            path: "/ac/v2/rcs/rdo/on",
+            path: "/ac/v2/rcs/rdo/off",
             body: ["userName": cachedCredentials?.username ?? "", "vin": selectedVehicle?.vin ?? ""]
         )
     }
@@ -441,7 +441,7 @@ public final class BlueLinkClient: ObservableObject {
         }
         try await executeRemoteCommand(
             name: "Unlock Doors",
-            path: "/ac/v2/rcs/rdo/off",
+            path: "/ac/v2/rcs/rdo/on",
             body: ["userName": cachedCredentials?.username ?? "", "vin": selectedVehicle?.vin ?? ""]
         )
     }

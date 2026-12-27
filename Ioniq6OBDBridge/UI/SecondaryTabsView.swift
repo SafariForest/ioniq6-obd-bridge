@@ -787,8 +787,6 @@ struct MapSecurityTabView: View {
     let onOpenBlueLinkSignIn: () -> Void
     let onToast: (String, Bool) -> Void
 
-    @State private var requesting360: Bool = false
-
     private var snapshot: VehicleSnapshot { vehicleState.snapshot }
     private var accentColor: Color { Color(hex: snapshot.theme.accentHex, fallback: DuoGlassPalette.iceCyan) }
 
@@ -802,7 +800,6 @@ struct MapSecurityTabView: View {
                 )
 
                 mapCard
-                surroundViewCard
                 openingsStatusCard
                 tpmsDiagramCard
             }
@@ -862,54 +859,6 @@ struct MapSecurityTabView: View {
         }
         .padding(16)
         .liquidGlassCard(cornerRadius: 22, tint: accentColor, tintOpacity: 0.05)
-    }
-
-    private var surroundViewCard: some View {
-        Button {
-            guard blueLink.isSignedIn else {
-                onOpenBlueLinkSignIn()
-                return
-            }
-            requesting360 = true
-            Task {
-                defer { requesting360 = false }
-                do {
-                    try await blueLink.requestSurroundView360()
-                    onToast("360° Surround View Capture Triggered", false)
-                } catch {
-                    onToast(error.localizedDescription, true)
-                }
-            }
-        } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(accentColor.opacity(0.18)).frame(width: 42, height: 42)
-                    if requesting360 {
-                        ProgressView().tint(.white)
-                    } else {
-                        Image(systemName: "camera.metering.matrix")
-                            .font(.system(size: 18, weight: .light))
-                            .foregroundStyle(accentColor)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("360° Surround View Capture")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text("Triggers remote camera snapshot via Hyundai BlueLink")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.6))
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.45))
-            }
-            .padding(14)
-            .liquidGlassCard(cornerRadius: 20, tint: accentColor, tintOpacity: 0.055)
-        }
-        .buttonStyle(.plain)
-        .disabled(requesting360)
     }
 
     private struct OpeningStatusItem: Identifiable {
