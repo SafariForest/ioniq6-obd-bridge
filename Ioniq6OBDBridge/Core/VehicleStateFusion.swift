@@ -64,6 +64,9 @@ public final class VehicleStateFusion: ObservableObject {
                 hydrated.packCurrentA = nil
             }
         }
+        if hydrated.targetTempF <= 62.0 && !hydrated.climateOn {
+            hydrated.targetTempF = 70.0
+        }
         hydrated.preconditioningActive = false
         hydrated.preconditioningMode = self.preconditioningMode
         hydrated.bridgeConnected = false

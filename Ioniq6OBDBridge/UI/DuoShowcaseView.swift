@@ -588,7 +588,7 @@ struct DuoShowcaseView: View {
     // MARK: - Bottom Glass Strips & Rich Mid Cards
 
     private func packStrip(compact: Bool) -> some View {
-        let soc = snapshot.effectiveSocPct.map { String(format: "%.0f%%", $0) } ?? "--%"
+        let soc = snapshot.effectiveSocPct.map { "\(Int($0.rounded()))%" } ?? "--%"
         let volt = snapshot.packVoltageV.map { String(format: "%.0fV", $0) }
         let kw: String? = snapshot.powerKw.map { abs($0) < 0.05 ? "0.0 kW" : String(format: "%+.1f kW", $0) }
         let primaryParts = [soc, volt, kw].compactMap { $0 }

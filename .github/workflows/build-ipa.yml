@@ -12,10 +12,21 @@ permissions:
 
 jobs:
   build-ipa:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Select Latest Installed Xcode
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          BEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$BEST" ]; then
+            echo "Selecting $BEST"
+            sudo xcode-select -s "$BEST/Contents/Developer"
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
 
       - name: Read Version Metadata
         id: meta
@@ -50,6 +61,48 @@ jobs:
           echo "Verifying embedded WidgetKit extension and 48-frame 360 car assets..."
           test -d "Payload/Ioniq6OBDBridge.app/PlugIns/Ioniq6Widgets.appex"
           test -f "Payload/Ioniq6OBDBridge.app/CarHome/frames/car_off_18.webp"
+
+          echo "Ensuring iOS 27.1+ SDK build stamp for native edge-to-edge iPhone Duo (iPhone19,4) fullscreen..."
+          SDK_VER=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "Compiled with iphoneos SDK: $SDK_VER"
+          python3 - "$SDK_VER" <<'PY'
+          import os, subprocess, sys
+
+          sdk_str = sys.argv[1].strip()
+          parts = [int(x) for x in sdk_str.split(".") if x.isdigit()]
+          major = parts[0] if len(parts) > 0 else 0
+          minor = parts[1] if len(parts) > 1 else 0
+          needs_duo_stamp = (major < 27) or (major == 27 and minor < 1)
+          print(f"SDK={sdk_str} -> needs_duo_stamp={needs_duo_stamp}")
+
+          if needs_duo_stamp:
+              target_sdk = "27.1"
+              bins = [
+                  "Payload/Ioniq6OBDBridge.app/Ioniq6OBDBridge",
+                  "Payload/Ioniq6OBDBridge.app/PlugIns/Ioniq6Widgets.appex/Ioniq6Widgets",
+              ]
+              for b in bins:
+                  tmp = b + ".duo"
+                  subprocess.run(
+                      ["xcrun", "vtool", "-set-build-version", "ios", "16.0", target_sdk, "-replace", "-output", tmp, b],
+                      check=True,
+                  )
+                  os.replace(tmp, b)
+                  out = subprocess.check_output(["xcrun", "vtool", "-show-build", b], text=True)
+                  print(f"--- vtool {b} ---\n{out}")
+
+              plists = [
+                  "Payload/Ioniq6OBDBridge.app/Info.plist",
+                  "Payload/Ioniq6OBDBridge.app/PlugIns/Ioniq6Widgets.appex/Info.plist",
+              ]
+              for p in plists:
+                  for k, v in [("DTSDKName", f"iphoneos{target_sdk}"), ("DTPlatformVersion", target_sdk)]:
+                      r = subprocess.run(["/usr/libexec/PlistBuddy", "-c", f"Set :{k} {v}", p], capture_output=True)
+                      if r.returncode != 0:
+                          subprocess.run(["/usr/libexec/PlistBuddy", "-c", f"Add :{k} string {v}", p], check=True)
+                  print(f"Updated {p} -> iphoneos{target_sdk}")
+          PY
+
           zip -qry Ioniq6OBDBridge.ipa Payload
           ls -lh Ioniq6OBDBridge.ipa
 
