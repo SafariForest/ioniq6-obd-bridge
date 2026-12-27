@@ -74,10 +74,12 @@ struct DuoShowcaseView: View {
 
     private func foldedCoverLayout(size: CGSize) -> some View {
         VStack(spacing: 12) {
-            headerPill(compact: true)
+            if !blueLink.isSignedIn {
+                signInPromptPill
+            }
 
             heroTelemetry(compact: true)
-                .padding(.top, 2)
+                .padding(.top, blueLink.isSignedIn ? 10 : 2)
 
             Spacer(minLength: 4)
 
@@ -156,10 +158,12 @@ struct DuoShowcaseView: View {
 
     private func unfoldedPortraitLayout(size: CGSize) -> some View {
         VStack(spacing: 14) {
-            headerPill(compact: false)
+            if !blueLink.isSignedIn {
+                signInPromptPill
+            }
 
             heroTelemetry(compact: false)
-                .padding(.top, 4)
+                .padding(.top, blueLink.isSignedIn ? 12 : 4)
 
             // Centerpiece with 6 flanking circular orbs (3 left, 3 right)
             HStack(spacing: 14) {
@@ -217,14 +221,12 @@ struct DuoShowcaseView: View {
         let orbSpacing: CGFloat = tightH ? 8 : 13
 
         return VStack(spacing: tightH ? 6 : 10) {
-            // Top bar: Glass header pill + subtle ccNC theme badge
-            HStack(alignment: .center, spacing: 12) {
-                headerPill(compact: false)
-                Spacer(minLength: 6)
-                compactInlineStatusBadge
+            if !blueLink.isSignedIn {
+                signInPromptPill
             }
 
             heroTelemetry(compact: tightH)
+                .padding(.top, blueLink.isSignedIn ? (tightH ? 4 : 8) : 0)
 
             // Centerpiece: Left 3 orbs · 360° 1A Velvet Satin IONIQ 6 · Right 3 orbs
             HStack(spacing: tightH ? 12 : 18) {
@@ -270,124 +272,23 @@ struct DuoShowcaseView: View {
         .padding(.vertical, tightH ? 6 : 10)
     }
 
-    // MARK: - Header Glass Pill & Hero Telemetry
+    // MARK: - Minimal Sign-In Prompt (only shown when signed out) & Hero Telemetry
 
-    private func headerPill(compact: Bool) -> some View {
-        let lockText = snapshot.anyOpeningAjar ? "Ajar" : (snapshot.locked ? "Locked" : "Unlocked")
-        let hzText: String = {
-            if let hz = snapshot.pollingHz, snapshot.dongleConnected {
-                return String(format: "%.0f Hz", hz)
-            }
-            return snapshot.dataSource.displayLabel
-        }()
-        let compactTitle: String = {
-            if let hz = snapshot.pollingHz, snapshot.dongleConnected {
-                return String(format: "IONIQ 6 · %@ · %.0f Hz", lockText, hz)
-            }
-            return "IONIQ 6 · \(lockText)"
-        }()
-
-        return HStack(spacing: 8) {
-            HStack(spacing: 7) {
-                Circle()
-                    .fill(statusDotColor)
-                    .frame(width: 7, height: 7)
-                    .shadow(color: statusDotColor.opacity(0.85), radius: 5)
-
-                Text(compact ? compactTitle : "IONIQ 6 · 2023 SEL · \(lockText) · \(hzText)")
-                    .font(.system(size: compact ? 12 : 12.5, weight: .medium, design: .rounded))
-                    .tracking(0.4)
-                    .foregroundStyle(.white.opacity(0.92))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-            }
-
-            Spacer(minLength: 4)
-
-            // 1-Tap BlueLink Sign-In / Account Pill (always accessible right from the Showcase!)
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                onOpenBlueLinkSignIn()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: blueLink.isSignedIn ? "checkmark.icloud.fill" : "person.crop.circle.badge.plus")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(blueLink.isSignedIn ? "BlueLink" : "Sign In")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .lineLimit(1)
-                }
-                .foregroundStyle(blueLink.isSignedIn ? DuoGlassPalette.emerald : accentColor)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule()
-                        .fill((blueLink.isSignedIn ? DuoGlassPalette.emerald : accentColor).opacity(0.16))
-                )
-                .overlay(
-                    Capsule()
-                        .strokeBorder((blueLink.isSignedIn ? DuoGlassPalette.emerald : accentColor).opacity(0.50), lineWidth: 0.75)
-                )
-            }
-            .buttonStyle(.plain)
-
-            // On Unfolded layouts, also show the 1-Tap Numen Yield Pill (Folded already has Yield in the right rail)
-            if !compact {
-                Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    coordinator.toggleYieldForNumen()
-                    let yielded = (coordinator.mode == .passiveWait)
-                    onToast(yielded ? "Yielded OBD dongle for Numen" : "Reclaimed OBD dongle (Full Mode)", false)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: coordinator.mode == .passiveWait ? "play.fill" : "pause.fill")
-                            .font(.system(size: 9, weight: .bold))
-                        Text(coordinator.mode == .passiveWait ? "Resume" : "Yield")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    }
-                    .foregroundStyle(coordinator.mode == .passiveWait ? DuoGlassPalette.emerald : DuoGlassPalette.amber)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(
-                        Capsule()
-                            .fill((coordinator.mode == .passiveWait ? DuoGlassPalette.emerald : DuoGlassPalette.amber).opacity(0.16))
-                    )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder((coordinator.mode == .passiveWait ? DuoGlassPalette.emerald : DuoGlassPalette.amber).opacity(0.45), lineWidth: 0.75)
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 8)
-        .liquidGlassCard(cornerRadius: 24, tint: .white, tintOpacity: 0.06)
-    }
-
-    private var statusDotColor: Color {
-        if coordinator.mode == .passiveWait { return DuoGlassPalette.amber }
-        if snapshot.dongleConnected { return DuoGlassPalette.emerald }
-        if snapshot.bridgeConnected { return accentColor }
-        return .white.opacity(0.55)
-    }
-
-    private var compactInlineStatusBadge: some View {
+    private var signInPromptPill: some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            onOpenWallpaperStudio()
+            onOpenBlueLinkSignIn()
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "wand.and.stars")
-                    .font(.system(size: 11))
-                    .foregroundStyle(accentColor)
-                Text(snapshot.theme.name)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.84))
-                    .lineLimit(1)
+                Image(systemName: "person.crop.circle.badge.plus")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("Sign in to Hyundai BlueLink")
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
             }
-            .padding(.horizontal, 12)
+            .foregroundStyle(accentColor)
+            .padding(.horizontal, 14)
             .padding(.vertical, 7)
-            .liquidGlassCard(cornerRadius: 20, tint: accentColor, tintOpacity: 0.06)
+            .liquidGlassCard(cornerRadius: 20, tint: accentColor, tintOpacity: 0.08, highlightBorder: accentColor)
         }
         .buttonStyle(.plain)
     }
@@ -395,20 +296,24 @@ struct DuoShowcaseView: View {
     private func heroTelemetry(compact: Bool) -> some View {
         let rangeStr = snapshot.rangeMiles.map { "\(Int($0.rounded()))" } ?? "--"
         let socStr = snapshot.effectiveSocPct.map { "\(Int($0.rounded()))%" } ?? "--%"
-        let subtitle: String = {
-            if snapshot.charging {
-                let kw = abs(snapshot.powerKw ?? 0)
-                let kind = snapshot.dcCharging ? "DC FAST" : "AC"
-                let eta = snapshot.timeToTargetMin.map { " · \($0) MIN" } ?? ""
-                return String(format: "%@ · %.1f KW %@%@", socStr, kw, kind, eta)
+        let chargingDetail: String? = {
+            guard snapshot.charging else { return nil }
+            var parts: [String] = [socStr]
+            if let kw = snapshot.powerKw, abs(kw) >= 0.05 {
+                parts.append(String(format: "%.1f kW", abs(kw)))
             }
-            return "\(socStr) STATE OF CHARGE · 800V ARCHITECTURE"
+            if let mins = snapshot.timeToTargetMin, mins > 0 {
+                let h = mins / 60
+                let m = mins % 60
+                parts.append(h > 0 ? "\(h)h \(m)m" : "\(m)m")
+            }
+            return parts.joined(separator: " · ")
         }()
 
-        return VStack(spacing: compact ? 3 : 5) {
+        return VStack(spacing: compact ? 2 : 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(rangeStr)
-                    .font(.system(size: compact ? 52 : 66, weight: .ultraLight, design: .rounded))
+                    .font(.system(size: compact ? 54 : 66, weight: .ultraLight, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .numericContentTransitionIfAvailable()
@@ -419,18 +324,20 @@ struct DuoShowcaseView: View {
             }
             .shadow(color: Color.black.opacity(0.45), radius: 10, y: 4)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 if snapshot.charging {
                     Image(systemName: "bolt.fill")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: compact ? 11 : 12, weight: .bold))
                         .foregroundStyle(DuoGlassPalette.emerald)
                 }
-                Text(subtitle)
-                    .font(.system(size: compact ? 10 : 11.5, weight: .semibold, design: .rounded))
-                    .tracking(2.0)
-                    .foregroundStyle(snapshot.charging ? DuoGlassPalette.emerald : .white.opacity(0.72))
+                Text(chargingDetail ?? socStr)
+                    .font(.system(size: compact ? 14 : 16, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .tracking(0.6)
+                    .foregroundStyle(snapshot.charging ? DuoGlassPalette.emerald : .white.opacity(0.78))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.85)
+                    .numericContentTransitionIfAvailable()
             }
         }
     }
