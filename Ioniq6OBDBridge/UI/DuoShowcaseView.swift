@@ -581,7 +581,7 @@ struct DuoShowcaseView: View {
             }
         }
         .buttonStyle(.plain)
-        .disabled(busy)
+        .disabled(pendingActionID != nil)
         .matchedGeometryEffect(id: id, in: glassNS)
     }
 
@@ -788,10 +788,15 @@ struct DuoShowcaseView: View {
     }
 
     private func slimClimateStrip() -> some View {
-        let cabin = snapshot.cabinTempF.map { "\(Int($0.rounded()))°F" } ?? "--°F"
+        let target = "\(Int(snapshot.targetTempF.rounded()))°F"
+        let valueText: String = {
+            if snapshot.climateOn { return "\(target) On" }
+            if let cabin = snapshot.cabinTempF { return "\(Int(cabin.rounded()))°F" }
+            return "\(target) Set"
+        }()
         return slimGlassStrip(
             eyebrow: "CLIMATE",
-            value: snapshot.climateOn ? "\(Int(snapshot.targetTempF.rounded()))°F On" : cabin,
+            value: valueText,
             detail: "Drv L\(snapshot.driverSeatHeat) · Pas L\(snapshot.passengerSeatHeat)",
             accent: DuoGlassPalette.velvetBright
         )
@@ -855,7 +860,7 @@ struct DuoShowcaseView: View {
     // MARK: - Remote Command Handlers
 
     private func performLock() {
-        runRemoteAction(id: "orb_lock", offlineLabel: "Sign in to BlueLink in OBD/Settings to remotely Lock") {
+        runRemoteAction(id: "orb_lock", sendingLabel: "Sending Lock to IONIQ 6...") {
             try await blueLink.lock(requireBiometrics: false)
             vehicleState.applyLocalMutation { $0.locked = true }
             return "IONIQ 6 Locked"
@@ -863,7 +868,7 @@ struct DuoShowcaseView: View {
     }
 
     private func performUnlock() {
-        runRemoteAction(id: "orb_unlock", offlineLabel: "Sign in to BlueLink in OBD/Settings to remotely Unlock") {
+        runRemoteAction(id: "orb_unlock", sendingLabel: "Sending Unlock to IONIQ 6...") {
             try await blueLink.unlock(requireBiometrics: true)
             vehicleState.applyLocalMutation { $0.locked = false }
             return "IONIQ 6 Unlocked (Handles Extended)"
@@ -877,7 +882,7 @@ struct DuoShowcaseView: View {
             onToast("Lamp Wake Preview · Sign in to BlueLink for remote Horn & Lights", false)
             return
         }
-        runRemoteAction(id: "orb_lights", offlineLabel: "") {
+        runRemoteAction(id: "orb_lights", sendingLabel: "Flashing Lights & Horn...") {
             try await blueLink.honkAndLights()
             return "Honk & Lights Sent"
         }
@@ -885,7 +890,7 @@ struct DuoShowcaseView: View {
 
     private func performClimateToggle() {
         let turnOn = !snapshot.climateOn
-        runRemoteAction(id: "orb_climate", offlineLabel: "Sign in to BlueLink in OBD/Settings for Remote Climate") {
+        runRemoteAction(id: "orb_climate", sendingLabel: turnOn ? "Starting Remote Climate..." : "Stopping Remote Climate...") {
             if turnOn {
                 let req = BlueLinkClimateRequest(
                     targetTempF: snapshot.targetTempF,
@@ -912,7 +917,7 @@ struct DuoShowcaseView: View {
         vehicleState.applyLocalMutation { $0.driverSeatHeat = nextLevel }
         let label = nextLevel == 0 ? "Off" : "Level \(nextLevel)"
         if blueLink.isSignedIn && snapshot.climateOn {
-            runRemoteAction(id: "orb_seats", offlineLabel: "") {
+            runRemoteAction(id: "orb_seats", sendingLabel: "Updating Heated Seat...") {
                 let req = BlueLinkClimateRequest(
                     targetTempF: snapshot.targetTempF,
                     defrostFront: snapshot.defrostFront,
@@ -930,7 +935,7 @@ struct DuoShowcaseView: View {
     }
 
     private func performSurroundView360() {
-        runRemoteAction(id: "orb_360", offlineLabel: "Sign in to BlueLink in OBD/Settings for 360° Surround View") {
+        runRemoteAction(id: "orb_360", sendingLabel: "Requesting 360° Surround View...") {
             try await blueLink.requestSurroundView360()
             return "360° Surround View Capture Requested"
         }
@@ -938,7 +943,7 @@ struct DuoShowcaseView: View {
 
     private func runRemoteAction(
         id: String,
-        offlineLabel: String,
+        sendingLabel: String,
         operation: @escaping @MainActor () async throws -> String
     ) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -946,7 +951,14 @@ struct DuoShowcaseView: View {
             onOpenBlueLinkSignIn()
             return
         }
+        guard pendingActionID == nil else {
+            onToast("Waiting for previous command to finish...", true)
+            return
+        }
         pendingActionID = id
+        if !sendingLabel.isEmpty {
+            onToast(sendingLabel, false)
+        }
         Task {
             defer { pendingActionID = nil }
             do {

@@ -215,12 +215,13 @@ struct ContentView: View {
     // MARK: - Floating Right-Edge Vertical 5-Tab Liquid Glass Rail
 
     private var floatingRightGlassRail: some View {
-        VStack(spacing: 10) {
-            // Keeps rail cleanly below iPhone Duo's top-right time/Wi-Fi/battery ring
-            Spacer(minLength: 74)
+        VStack(spacing: 8) {
+            // Anchors the rail cleanly to the bottom-right so iPhone Duo's top-right
+            // Live Activity pill + Time/Wi-Fi/Battery ring (~215pt) NEVER collide with the rail.
+            Spacer(minLength: 0)
 
-            // 5-Tab Glass Pill
-            VStack(spacing: 6) {
+            // 5-Tab Glass Pill (compact height ~220pt)
+            VStack(spacing: 4) {
                 ForEach(DuoRootTab.allCases) { tab in
                     let selected = (activeTab == tab)
                     Button {
@@ -229,20 +230,20 @@ struct ContentView: View {
                             activeTab = tab
                         }
                     } label: {
-                        VStack(spacing: 3) {
+                        VStack(spacing: 2) {
                             Image(systemName: tab.icon)
-                                .font(.system(size: 16, weight: selected ? .semibold : .light))
+                                .font(.system(size: 15, weight: selected ? .semibold : .light))
                                 .foregroundStyle(selected ? .white : .white.opacity(0.55))
                             Text(tab.label)
                                 .font(.system(size: 8.5, weight: selected ? .semibold : .medium, design: .rounded))
                                 .foregroundStyle(selected ? .white : .white.opacity(0.45))
                                 .lineLimit(1)
                         }
-                        .frame(width: 44, height: 46)
+                        .frame(width: 44, height: 40)
                         .background(
                             ZStack {
                                 if selected {
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                                         .fill(
                                             LinearGradient(
                                                 colors: [accentColor.opacity(0.38), DuoGlassPalette.velvetCrimson.opacity(0.28)],
@@ -251,7 +252,7 @@ struct ContentView: View {
                                             )
                                         )
                                         .overlay(
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
                                                 .strokeBorder(accentColor.opacity(0.65), lineWidth: 0.9)
                                         )
                                         .matchedGeometryEffect(id: "rail_active_pill", in: railNS)
@@ -262,25 +263,25 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.vertical, 7)
-            .padding(.horizontal, 5)
-            .liquidGlassCard(cornerRadius: 24, tint: .white, tintOpacity: 0.065)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 4)
+            .liquidGlassCard(cornerRadius: 22, tint: .white, tintOpacity: 0.065)
 
-            // Quick Sync / Yield Action Pill below the rail
-            VStack(spacing: 6) {
+            // Quick Sync / Yield Action Pill below the rail (~66pt)
+            VStack(spacing: 4) {
                 Button {
                     triggerQuickSync()
                 } label: {
                     Group {
                         if isQuickSyncing {
-                            ProgressView().scaleEffect(0.7).tint(.white)
+                            ProgressView().scaleEffect(0.68).tint(.white)
                         } else {
                             Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: 12.5, weight: .medium))
                                 .foregroundStyle(accentColor)
                         }
                     }
-                    .frame(width: 36, height: 34)
+                    .frame(width: 36, height: 30)
                 }
                 .buttonStyle(.plain)
                 .disabled(isQuickSyncing)
@@ -296,19 +297,19 @@ struct ContentView: View {
                     showToast(yielded ? "Yielded OBD to Numen" : "OBD Bridge Active", isWarning: false)
                 } label: {
                     Image(systemName: coordinator.mode == .passiveWait ? "play.fill" : "pause.fill")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 11.5, weight: .bold))
                         .foregroundStyle(coordinator.mode == .passiveWait ? DuoGlassPalette.emerald : DuoGlassPalette.amber)
-                        .frame(width: 36, height: 34)
+                        .frame(width: 36, height: 30)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 5)
-            .liquidGlassCard(cornerRadius: 20, tint: .white, tintOpacity: 0.055)
-
-            Spacer(minLength: 4)
+            .padding(.vertical, 5)
+            .padding(.horizontal, 4)
+            .liquidGlassCard(cornerRadius: 18, tint: .white, tintOpacity: 0.055)
         }
-        .frame(width: 54)
+        .padding(.top, 215)
+        .padding(.bottom, 6)
+        .frame(width: 52)
     }
 
     // MARK: - Toast Banner & Quick Sync

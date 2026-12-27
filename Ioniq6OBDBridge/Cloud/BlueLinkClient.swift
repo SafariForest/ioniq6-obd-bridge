@@ -971,14 +971,31 @@ public final class BlueLinkClient: ObservableObject {
             throw BlueLinkError.invalidResponse
         }
         if http.statusCode == 401 || http.statusCode == 403 {
-            let msg = String(data: data, encoding: .utf8) ?? "Unauthorized"
+            let msg = Self.extractFriendlyErrorMessage(from: data) ?? "Unauthorized"
             throw BlueLinkError.unauthorized(msg)
         }
         guard (200...299).contains(http.statusCode) else {
-            let msg = String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
+            let msg = Self.extractFriendlyErrorMessage(from: data) ?? "HTTP \(http.statusCode)"
             throw BlueLinkError.serverError(http.statusCode, msg)
         }
         return data
+    }
+
+    private nonisolated static func extractFriendlyErrorMessage(from data: Data) -> String? {
+        if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let subCode = (obj["errorSubCode"] as? String) ?? ""
+            if subCode == "HT_533" {
+                return "Car is still finishing the previous BlueLink command — wait ~15s and retry."
+            }
+            if let msg = obj["errorMessage"] as? String, !msg.isEmpty {
+                return msg
+            }
+            if let msg = obj["message"] as? String, !msg.isEmpty {
+                return msg
+            }
+        }
+        let raw = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (raw?.isEmpty == false) ? raw : nil
     }
 
     // MARK: - JSON Extraction Helpers
