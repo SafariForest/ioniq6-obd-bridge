@@ -14,7 +14,7 @@ public enum LiveWallpaperCategory: String, CaseIterable, Identifiable, Sendable 
     public var segmentTitle: String {
         switch self {
         case .ambient: return "10 Ambient"
-        case .reactive: return "10 Reactive"
+        case .reactive: return "Fluid Silk"
         case .staticMode: return "Static"
         }
     }
@@ -181,101 +181,11 @@ public enum LiveWallpaperCatalog {
         LiveWallpaperMode(
             id: "reactive_silk",
             title: "Fluid Silk",
-            subtitle: "Synesthesia silk waves",
+            subtitle: "Smooth ambient & music silk clouds",
             category: .reactive,
             symbolName: "wind",
             primaryHex: "#38BDF8",
             secondaryHex: "#A855F7",
-            indexBadge: "LIVE"
-        ),
-        LiveWallpaperMode(
-            id: "reactive_horizon",
-            title: "Horizon Pulse",
-            subtitle: "Sub-bass horizon glow",
-            category: .reactive,
-            symbolName: "waveform.path.ecg",
-            primaryHex: "#10B981",
-            secondaryHex: "#06B6D4",
-            indexBadge: "LIVE"
-        ),
-        LiveWallpaperMode(
-            id: "reactive_rings",
-            title: "Prism Rings",
-            subtitle: "Harmonic spectral halos",
-            category: .reactive,
-            symbolName: "circle.circle.fill",
-            primaryHex: "#E879F9",
-            secondaryHex: "#38BDF8",
-            indexBadge: "LIVE"
-        ),
-        LiveWallpaperMode(
-            id: "reactive_aurora",
-            title: "EQ Aurora",
-            subtitle: "Multi-band sky curtains",
-            category: .reactive,
-            symbolName: "waveform",
-            primaryHex: "#34D399",
-            secondaryHex: "#6366F1",
-            indexBadge: "LIVE"
-        ),
-        LiveWallpaperMode(
-            id: "reactive_halo",
-            title: "Obsidian Halo",
-            subtitle: "Velvet eclipse pulse",
-            category: .reactive,
-            symbolName: "sun.max.fill",
-            primaryHex: "#E11D48",
-            secondaryHex: "#FB923C",
-            indexBadge: "LIVE"
-        ),
-        LiveWallpaperMode(
-            id: "reactive_ferrofluid",
-            title: "Ferrofluid",
-            subtitle: "Magnetic liquid spikes",
-            category: .reactive,
-            symbolName: "aqi.medium",
-            primaryHex: "#CBD5E1",
-            secondaryHex: "#3B82F6",
-            indexBadge: "LIVE"
-        ),
-        LiveWallpaperMode(
-            id: "reactive_warp",
-            title: "Starburst Warp",
-            subtitle: "Beat-synced hyperdrive",
-            category: .reactive,
-            symbolName: "rays",
-            primaryHex: "#FACC15",
-            secondaryHex: "#EC4899",
-            indexBadge: "LIVE"
-        ),
-        LiveWallpaperMode(
-            id: "reactive_beams",
-            title: "Stage Beams",
-            subtitle: "Volumetric concert rays",
-            category: .reactive,
-            symbolName: "bolt.fill",
-            primaryHex: "#22D3EE",
-            secondaryHex: "#6366F1",
-            indexBadge: "LIVE"
-        ),
-        LiveWallpaperMode(
-            id: "reactive_ribbons",
-            title: "Wave Ribbons",
-            subtitle: "Layered frequency trails",
-            category: .reactive,
-            symbolName: "waveform.path",
-            primaryHex: "#FB7185",
-            secondaryHex: "#8B5CF6",
-            indexBadge: "LIVE"
-        ),
-        LiveWallpaperMode(
-            id: "reactive_caustics",
-            title: "Crystal Caustics",
-            subtitle: "Shimmering audio lattice",
-            category: .reactive,
-            symbolName: "sparkle",
-            primaryHex: "#7DD3FC",
-            secondaryHex: "#14B8A6",
             indexBadge: "LIVE"
         )
     ]
