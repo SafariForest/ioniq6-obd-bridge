@@ -1090,7 +1090,7 @@ public final class CabinAutoEQEngine: ObservableObject {
         do {
             // `.measurement` disables Apple voice AGC, noise cancellation, echo cancellation, and HPF!
             // In CarPlay, `.playAndRecord` defaults input to the muted CarPlay vehicle mic — force iPhone built-in mic!
-            if measurementSource == .liveMusicRTA {
+            if sourceMode == .liveMusicRTA {
                 try session.setCategory(.record, mode: .measurement, options: [.mixWithOthers])
             } else {
                 try session.setCategory(
