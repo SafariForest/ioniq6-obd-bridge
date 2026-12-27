@@ -179,9 +179,6 @@ struct ContentView: View {
                 onOpenBlueLinkSignIn: {
                     showBlueLinkSheet = true
                 },
-                onOpenWallpaperStudio: {
-                    showWallpaperStudio = true
-                },
                 onToast: { msg, warn in
                     showToast(msg, isWarning: warn)
                 }
@@ -193,9 +190,6 @@ struct ContentView: View {
                 blueLink: blueLink,
                 onOpenBlueLinkSignIn: {
                     showBlueLinkSheet = true
-                },
-                onOpenWallpaperStudio: {
-                    showWallpaperStudio = true
                 },
                 onToast: { msg, warn in
                     showToast(msg, isWarning: warn)
