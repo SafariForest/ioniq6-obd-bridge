@@ -442,8 +442,10 @@ public final class BridgeCoordinator: ObservableObject {
         if (newState.turnL ?? false) || (newState.turnR ?? false) || (newState.hazards ?? false) {
             lastTurnOrBrakeActive = now
         }
+        let turnStreaming = (did == 0xBC07) && ((newState.turnL ?? false) || (newState.turnR ?? false) || (newState.hazards ?? false)
+            || now.timeIntervalSince(lastTurnOrBrakeActive) < 1.2)
         let stateChanged = newState != lastEmittedLamps
-        let heartbeatDue = now.timeIntervalSince(lastLampEmit) >= 0.40
+        let heartbeatDue = now.timeIntervalSince(lastLampEmit) >= (turnStreaming ? 0.06 : 0.40)
         lampsSeq += 1
         lamps = newState
         vehicleState.updateLamps(newState, pollingHz: currentPollingHz, at: now)
