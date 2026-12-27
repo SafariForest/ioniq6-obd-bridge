@@ -14,6 +14,14 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.4.6",
+          "date": "2026-12-27T22:09:35Z",
+          "localizedDescription": "IONIQ 6 OBD Bridge v0.4.6 \u2014 Design #7 iPhone Duo Showcase, 360\u00b0 spinning Velvet Satin IONIQ 6, Clear-Glass Full-Color Widgets, 20-Mode ccNC Live Wallpapers, Live Cabin Auto-EQ Tuner, ccNC Wallpaper Sync, and BlueLink US + OBD-II Bridge.",
+          "downloadURL": "https://github.com/SafariForest/ioniq6-obd-bridge/releases/download/v0.4.6-1/Ioniq6OBDBridge.ipa",
+          "size": 7436650,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "0.4.5",
           "date": "2026-12-27T20:46:45Z",
           "localizedDescription": "IONIQ 6 OBD Bridge v0.4.5 \u2014 Design #7 iPhone Duo Showcase, 360\u00b0 spinning Velvet Satin IONIQ 6, Clear-Glass Full-Color Widgets, 20-Mode ccNC Live Wallpapers, Live Cabin Auto-EQ Tuner, ccNC Wallpaper Sync, and BlueLink US + OBD-II Bridge.",
