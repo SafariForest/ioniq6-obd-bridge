@@ -17,7 +17,7 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.4.1</string>
+    <string>0.4.2</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSRequiresIPhoneOS</key>
@@ -28,6 +28,8 @@
     <string>Verifies your identity before sending sensitive remote commands (such as unlocking doors) to your IONIQ 6 via Hyundai BlueLink.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Streams read-only OBD telemetry directly to your IONIQ 6 Gen5W head unit over Wireless CarPlay's local Wi-Fi network without interrupting CarPlay.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Saves 1920×720 ccNC Hub wallpapers rendered by the Neural Engine Wallpaper Studio directly to your Photos library.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key>

@@ -1115,6 +1115,7 @@ struct OBDSettingsTabView: View {
     @ObservedObject var hu: HeadUnitClient
     @ObservedObject var themeSync: HeadUnitThemeSync
     @ObservedObject var blueLink: BlueLinkClient
+    let onOpenWallpaperStudio: () -> Void
     let onToast: (String, Bool) -> Void
 
     @State private var blUsername: String = ""
@@ -1291,6 +1292,23 @@ struct OBDSettingsTabView: View {
                     .font(.caption)
                     .foregroundStyle(DuoGlassPalette.emerald)
             }
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onOpenWallpaperStudio()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "wand.and.stars")
+                    Text("ccNC Hub Wallpaper Studio (1920×720)")
+                        .font(.caption.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .background(DuoGlassPalette.velvetCrimson.opacity(0.24), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DuoGlassPalette.velvetBright.opacity(0.55), lineWidth: 0.8))
+                .foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
 
             Button {
                 isSyncingWallpaper = true

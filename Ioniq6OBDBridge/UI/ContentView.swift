@@ -55,6 +55,7 @@ struct ContentView: View {
     @State private var toastDismissTask: Task<Void, Never>? = nil
     @State private var isQuickSyncing: Bool = false
     @State private var showBlueLinkSheet: Bool = false
+    @State private var showWallpaperStudio: Bool = false
 
     @Namespace private var railNS
 
@@ -118,6 +119,15 @@ struct ContentView: View {
             )
             .preferredColorScheme(.dark)
         }
+        .sheet(isPresented: $showWallpaperStudio) {
+            CCNCWallpaperStudioView(
+                coordinator: coordinator,
+                onToast: { msg, warn in
+                    showToast(msg, isWarning: warn)
+                }
+            )
+            .preferredColorScheme(.dark)
+        }
         .onChange(of: blueLink.lastCommandResult) { result in
             if let result, !result.isEmpty {
                 showToast(result, isWarning: false)
@@ -144,6 +154,9 @@ struct ContentView: View {
                 onOpenBlueLinkSignIn: {
                     showBlueLinkSheet = true
                 },
+                onOpenWallpaperStudio: {
+                    showWallpaperStudio = true
+                },
                 onToast: { msg, warn in
                     showToast(msg, isWarning: warn)
                 }
@@ -166,6 +179,9 @@ struct ContentView: View {
                 onOpenBlueLinkSignIn: {
                     showBlueLinkSheet = true
                 },
+                onOpenWallpaperStudio: {
+                    showWallpaperStudio = true
+                },
                 onToast: { msg, warn in
                     showToast(msg, isWarning: warn)
                 }
@@ -178,6 +194,9 @@ struct ContentView: View {
                 onOpenBlueLinkSignIn: {
                     showBlueLinkSheet = true
                 },
+                onOpenWallpaperStudio: {
+                    showWallpaperStudio = true
+                },
                 onToast: { msg, warn in
                     showToast(msg, isWarning: warn)
                 }
@@ -189,6 +208,9 @@ struct ContentView: View {
                 hu: hu,
                 themeSync: themeSync,
                 blueLink: blueLink,
+                onOpenWallpaperStudio: {
+                    showWallpaperStudio = true
+                },
                 onToast: { msg, warn in
                     showToast(msg, isWarning: warn)
                 }

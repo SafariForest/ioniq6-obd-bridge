@@ -27,6 +27,7 @@ struct DuoShowcaseView: View {
 
     let onSelectTab: (DuoRootTab) -> Void
     let onOpenBlueLinkSignIn: () -> Void
+    let onOpenWallpaperStudio: () -> Void
     let onToast: (String, Bool) -> Void
 
     @Namespace private var glassNS
@@ -371,18 +372,24 @@ struct DuoShowcaseView: View {
     }
 
     private var compactInlineStatusBadge: some View {
-        HStack(spacing: 6) {
-            Image(systemName: snapshot.theme.hasWallpaper ? "sparkles" : "paintpalette")
-                .font(.system(size: 11))
-                .foregroundStyle(accentColor)
-            Text(snapshot.theme.name)
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(0.76))
-                .lineLimit(1)
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            onOpenWallpaperStudio()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "wand.and.stars")
+                    .font(.system(size: 11))
+                    .foregroundStyle(accentColor)
+                Text(snapshot.theme.name)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.84))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .liquidGlassCard(cornerRadius: 20, tint: accentColor, tintOpacity: 0.06)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .liquidGlassCard(cornerRadius: 20, tint: accentColor, tintOpacity: 0.05)
+        .buttonStyle(.plain)
     }
 
     private func heroTelemetry(compact: Bool) -> some View {
