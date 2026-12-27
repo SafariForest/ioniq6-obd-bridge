@@ -1089,14 +1089,22 @@ public final class CabinAutoEQEngine: ObservableObject {
         let session = AVAudioSession.sharedInstance()
         do {
             // `.measurement` disables Apple voice AGC, noise cancellation, echo cancellation, and HPF!
-            try session.setCategory(
-                .playAndRecord,
-                mode: .measurement,
-                options: [.allowBluetoothA2DP, .mixWithOthers, .defaultToSpeaker]
-            )
+            // In CarPlay, `.playAndRecord` defaults input to the muted CarPlay vehicle mic — force iPhone built-in mic!
+            if measurementSource == .liveMusicRTA {
+                try session.setCategory(.record, mode: .measurement, options: [.mixWithOthers])
+            } else {
+                try session.setCategory(
+                    .playAndRecord,
+                    mode: .measurement,
+                    options: [.allowBluetoothA2DP, .mixWithOthers, .defaultToSpeaker]
+                )
+            }
             try? session.setPreferredSampleRate(48_000)
             try? session.setPreferredIOBufferDuration(0.02133)
             try session.setActive(true, options: [])
+            if let builtInMic = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+                try? session.setPreferredInput(builtInMic)
+            }
         } catch {
             guardStatus = .audioError("Audio session error: \(error.localizedDescription)")
             isMicRunning = false

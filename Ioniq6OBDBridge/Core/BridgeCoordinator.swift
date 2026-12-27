@@ -328,8 +328,8 @@ public final class BridgeCoordinator: ObservableObject {
                     continue
                 }
 
-                // 2. Fast BMS tier (every 6.0 s in full mode, 1.5 s in bmsOnly) — yields during turn signals/braking!
-                let bmsInterval: TimeInterval = (self.mode == .bmsOnly) ? 1.5 : 6.0
+                // 2. Fast BMS tier (every 8.0 s in full mode so lamps stay ultra-fast, 1.5 s in bmsOnly) — yields during signaling!
+                let bmsInterval: TimeInterval = (self.mode == .bmsOnly) ? 1.5 : 8.0
                 if (self.mode == .full || self.mode == .bmsOnly),
                    !signalingRecently,
                    now.timeIntervalSince(self.lastBmsPoll) >= bmsInterval {
@@ -399,23 +399,17 @@ public final class BridgeCoordinator: ObservableObject {
     private func pollLampSlot(_ slot: inout Int) async {
         let now = Date()
         let turnActive = (lamps.turnL ?? false) || (lamps.turnR ?? false) || (lamps.hazards ?? false)
-            || now.timeIntervalSince(lastTurnOrBrakeActive) < 1.5
-        // Anti-aliasing jitter while signaling so BLE polls never phase-lock onto the 350ms OFF half-cycle!
-        if turnActive {
-            let jitter = Self.turnJitterMs[turnJitterIdx % Self.turnJitterMs.count]
-            turnJitterIdx += 1
-            if jitter > 0 {
-                try? await Task.sleep(nanoseconds: jitter * 1_000_000)
-            }
-        }
-        // Balanced low-latency schedule:
-        // - Signaling: BC07 (turn/hazard) every other read + paired reads for ~50ms edge pinning, BC06 (brake), BC09/BC10
-        // - Idle: BC07 & BC06 interleaved tightly with BC09/BC10 (~150-220ms stalk response!)
+            || now.timeIntervalSince(lastTurnOrBrakeActive) < 1.2
+        // Ultra-fast zero-sleep schedule:
+        // - Signaling: lock rapid 22BC07 burst reads (~50-65ms per read = 6-7 samples per 350ms blink!)
+        //   with zero artificial Task.sleep jitter -> eliminates Nyquist missed blinks & double-blinks!
+        // - Idle: tight BC07/BC06/BC09/BC10 rotation (~100-140ms stalk response!)
         let schedule: [(String, String, String, UInt16)] = turnActive
             ? [("770", "778", "22BC07", 0xBC07), ("770", "778", "22BC07", 0xBC07),
+               ("770", "778", "22BC07", 0xBC07), ("770", "778", "22BC07", 0xBC07),
                ("770", "778", "22BC06", 0xBC06), ("770", "778", "22BC07", 0xBC07),
-               ("770", "778", "22BC06", 0xBC06), ("770", "778", "22BC09", 0xBC09),
-               ("770", "778", "22BC07", 0xBC07), ("770", "778", "22BC06", 0xBC06),
+               ("770", "778", "22BC07", 0xBC07), ("770", "778", "22BC07", 0xBC07),
+               ("770", "778", "22BC09", 0xBC09), ("770", "778", "22BC07", 0xBC07),
                ("770", "778", "22BC07", 0xBC07), ("770", "778", "22BC10", 0xBC10)]
             : [("770", "778", "22BC07", 0xBC07), ("770", "778", "22BC06", 0xBC06),
                ("770", "778", "22BC09", 0xBC09), ("770", "778", "22BC07", 0xBC07),
